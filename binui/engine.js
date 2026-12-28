@@ -66,6 +66,7 @@
   function width(ps) { let lo = 0, hi = 80; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; area(offset(ps, -m)) > .5 ? lo = m : hi = m; } return 2 * lo; }
 
   // ---------- building blocks
+  const RESERVE = .93; // a layout fuller than this has almost no reserve
   const sideStrip = (pl, sides, d) => sides.reduce((u, i) => union(u, inter([pl.envs[pl.sides[i].ring]], strip(pl.sides[i].pts, d))), []);
 
   function roofOf(pl, base, back) { // at most 70% of the floor below, 3 m back from street fronts
@@ -352,7 +353,7 @@
     const court = holes.length ? Math.min(...holes.map(width)) : null;
     if (court !== null && court < RULES.gapFF) notes.push(['warn', `החצר הפנימית צרה מדי: כ־${court.toFixed(0)} מ' (פחות מ־${RULES.gapFF} מ')`]);
     else if (court !== null) notes.push(['info', `חצר פנימית ברוחב של כ־${court.toFixed(0)} מ'`]);
-    if (over <= 1 && util > .93) notes.push(['warn', `כמעט בלי רזרבה: ${Math.round(util * 100)}% מהקיבולת המרבית`]);
+    if (over <= 1 && util > RESERVE) notes.push(['warn', `כמעט בלי רזרבה: ${Math.round(util * 100)}% מהקיבולת המרבית`]);
     (o.notes || []).forEach(n => notes.push(n));
     if (sb) notes.push(['info', `הקומות שמעל ${sb.base === 1 ? 'הקרקע' : 'המסד'} נסוגות 2 מ' מהרחוב שבו קו הבניין יושב על קו המגרש, כדי שיהיה מקום למרפסות`]);
     if (split.note) notes.push(['info', split.note]);
@@ -483,7 +484,7 @@
     return last;
   }
   // Parallel buildings inside the building lines, whatever the plot's shape (2050/315: a deep L-shaped school plot with a short street side).
-  // Tried only when no other layout without towers holds the rights: the fewest buildings that do, otherwise the ones that hold most.
+  // Tried only when no other layout without towers holds the rights with some reserve: buildings of up to 60 m if they do, then the fewest; otherwise the ones that hold most.
   function rowsOption(pl, A) {
     const cap = Math.min(pl.floors, RULES.fabricMax), R = sum(pl.uses), D = depthOf(pl, A), g = RULES.gapFF, seen = new Set(); let best = null;
     pl.sides.forEach(s => {
@@ -494,13 +495,20 @@
         const at = (x, y) => [x * u[0] - y * u[1], x * u[1] + y * u[0]], L = hi - lo, kMax = Math.floor((L + g) / (D + g) + 1e-6);
         for (let k = 2; k <= kMax; k++) for (const [from, step] of [[lo, (L - D) / (k - 1)], [lo, D + g], [hi - k * D - (k - 1) * g, D + g]]) {
           const bars = []; for (let i = 0; i < k; i++) { const x = from + i * step; bars.push([at(x, q0), at(x + D, q0), at(x + D, q1), at(x, q1)]); }
-          const fp = clean(inter(bars, pl.envs), 12, 300), n = parts(fp); if (n.length < 2 || minGap(n.map(q => q[0])) < g - .05) continue;
-          const c = capOf(cap, area(fp), area(roofOf(pl, fp))), ok = c >= R; // ties: the smaller footprint
-          if (!best || (ok !== best.ok ? ok : ok ? n.length - best.n || area(fp) - best.a : best.c - c) < 0 || (ok && !best.ok)) best = { ok, c, n: n.length, a: area(fp), fp };
+          const whole = clean(inter(bars, pl.envs), 12, 300), slots = []; // the same rows, cut into buildings of up to about 60 m
+          parts(whole).forEach(q => {
+            const m = q[0].map(p => p[1] * u[0] - p[0] * u[1]), w = q[0].map(p => p[0] * u[0] + p[1] * u[1]), v0 = Math.min(...m), len = Math.max(...m) - v0, c = Math.ceil((len + g) / (60 + g) - .02), one = (len - (c - 1) * g) / c, x0 = Math.min(...w) - .5, x1 = Math.max(...w) + .5;
+            for (let i = 1; i < c; i++) { const y = v0 + i * one + (i - 1) * g; slots.push([at(x0, y), at(x1, y), at(x1, y + g), at(x0, y + g)]); }
+          });
+          for (const fp of slots.length ? [clean(minus(whole, slots), 12, 300), whole] : [whole]) {
+            const n = parts(fp), long = slots.length && fp === whole ? 1 : 0; if (n.length < 2 || minGap(n.map(q => q[0])) < g - .05) continue;
+            const c = capOf(cap, area(fp), area(roofOf(pl, fp))), ok = c * RESERVE >= R, now = { ok, long, c, n: n.length, a: area(fp), fp };
+            if (!best || (ok !== best.ok ? ok : !ok ? c > best.c : (long - best.long || n.length - best.n || now.a - best.a) < 0)) best = now;
+          }
         }
       });
     });
-    return best && { name: 'rows', fp: best.fp, sub: `${best.n} בניינים מקבילים` };
+    return best && { name: 'rows', fp: best.fp, sub: `${best.n} בניינים ב${best.long ? 'שורות ארוכות' : 'שורות מקבילות'}` };
   }
   function separateAlt(pl, A) { // free-standing towers and fabric buildings, like most planners draw large plots
     const R = sum(pl.uses), N = pl.floors, plate = (pl.uses.emp || 0) > R / 2 ? A.plateEmp : A.plateRes, D = depthOf(pl, A), all = fabricOptions(pl, A), opts = all.length > 1 ? all.filter(o => o.name !== 'bar') : all;
@@ -693,7 +701,11 @@
       let i = opts.findIndex(holds); if (i < 0) i = opts.length; // the lightest shapes that hold the rights
       const from = Math.max(0, Math.min(i, opts.length - want));
       let pick = opts.slice(from, from + want).concat(sp ? [sp] : [], co ? [co] : []); T.rows = 'מבנים מקבילים';
-      if (!pick.some(holds)) { const rows = rowsOption(pl, A); if (rows) pick = pick.slice(pick.length > 3 ? 1 : 0).concat(rows); }
+      const holding = o => capOf(cap, area(o.fp), area(roofOf(pl, o.fp)));
+      if (!pick.some(o => holding(o) * RESERVE >= R)) { // these shapes hug one side of the plot: also try rows across all of it, and keep the four that hold most
+        const more = [rowsOption(pl, A)].filter(o => o && !pick.some(q => area(minus(o.fp, q.fp)) + area(minus(q.fp, o.fp)) < .05 * area(o.fp))); pick = pick.concat(more);
+        while (pick.length > 4) pick.splice(pick.indexOf(pick.reduce((m, o) => holding(o) < holding(m) ? o : m)), 1);
+      }
       const list = pick.map(o => fabricAlt(pl, A, o, o.name, T[o.name]));
       return done(false, list);
     }
