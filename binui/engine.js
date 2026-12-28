@@ -355,7 +355,7 @@
     else if (court !== null) notes.push(['info', `חצר פנימית ברוחב של כ־${court.toFixed(0)} מ'`]);
     if (over <= 1 && util > RESERVE) notes.push(['warn', `כמעט בלי רזרבה: ${Math.round(util * 100)}% מהקיבולת המרבית`]);
     (o.notes || []).forEach(n => notes.push(n));
-    if (sb) notes.push(['info', `הקומות שמעל ${sb.base === 1 ? 'הקרקע' : 'המסד'} נסוגות 2 מ' מהרחוב שבו קו הבניין יושב על קו המגרש, כדי שיהיה מקום למרפסות`]);
+    if (sb) notes.push(['info', `הקומות שמעל ${sb.base === 1 ? 'הקרקע' : 'המסד'} נסוגות ${RULES.balcony} מ' מהרחוב שבו קו הבניין יושב על קו המגרש, כדי שיהיה מקום למרפסות`]);
     if (split.note) notes.push(['info', split.note]);
     const floors = assignUses(pl, split.floors, pl.uses);
     const pubF = floors.filter(f => f.built), pub0 = pubF.filter(f => f.level === 0).flatMap(f => f.ps); let yard = null;
@@ -382,7 +382,7 @@
     if (least > RULES.aslMax) notes.push(['bad', `עובר את הגובה המרבי: ${known ? 'כ־' + Math.round(asl) : 'יותר מ־' + Math.round(height)} מ' מעל פני הים (מותר ${RULES.aslMax} מ')`]);
     const tooHigh = pl.maxH && height > pl.maxH + .05; // some plans limit the height above the entrance instead
     if (tooHigh) notes.push(['bad', `עובר את הגובה המרבי: כ־${height.toFixed(1)} מ' מעל הכניסה (מותר ${pl.maxH} מ')`]);
-    if (least > RULES.aslCond && least <= RULES.aslMax) notes.push(['cond', `${known ? 'כ־' + Math.round(asl) + " מ' מעל פני הים. " : ''}מעל 120 מ' מעל פני הים ההיתר מותנה בהפסקת הפעילות בשדה התעופה בהרצליה`]);
+    if (least > RULES.aslCond && least <= RULES.aslMax) notes.push(['cond', `${known ? 'כ־' + Math.round(asl) + " מ' מעל פני הים. " : ''}${RULES.unread ? `מעל ${RULES.aslCond} מ' מעל פני הים היתר הבנייה מותנה בתנאי שבתקנון` : `מעל 120 מ' מעל פני הים ההיתר מותנה בהפסקת הפעילות בשדה התעופה בהרצליה`}`]);
     if (known) for (const line of [RULES.aslCond, RULES.aslMax]) if (Math.abs(asl - line) <= 5) notes.push(['cond', `קרוב לסף של ${line} מ': גובה הקרקע ידוע בדיוק של כמה מטרים, כדאי לבדוק מול המדידה`]);
     return {
       setback: sb ? { sides: sb.sides, base: sb.base } : null, yard, garden, shared, asl, key: o.key, title: o.title, sub: o.sub, limitH, capFloors: o.capFloors, floors, notes, over: Math.round(over), util, front: front.share,
@@ -426,7 +426,7 @@
     });
     const k = best.list.length;
     // capacity is only meaningful when every use fits in its own towers
-    const o = finish(pl, A, { key: 'tower', title: 'מגדלי', sub: (k === 1 ? 'מגדל אחד' : `${k} מגדלים`) + (pod.length ? ' מעל מסד של 2 קומות' : ''), capFloors: N, capacity: best.exc ? R - best.exc : cap, floors, buildings: k, towerFloors: best.list.map(t => t.want) });
+    const o = finish(pl, A, { key: 'tower', title: 'מגדלי', sub: (k === 1 ? 'מגדל אחד' : `${k} מגדלים`) + (pod.length ? ` מעל מסד של ${RULES.podium === 1 ? 'קומה אחת' : RULES.podium + ' קומות'}` : ''), capFloors: N, capacity: best.exc ? R - best.exc : cap, floors, buildings: k, towerFloors: best.list.map(t => t.want) });
     return o;
   }
 
@@ -536,7 +536,7 @@
     best.rects.forEach(r => floors.push(...stack(pl, [r], best.n, 0, N, 'tower')));
     return finish(pl, A, {
       key: 'sep', title: 'בניינים נפרדים', sub: `${best.k === 1 ? 'מגדל אחד' : best.k + ' מגדלים'} ו${best.m === 1 ? 'בניין מרקמי אחד' : '־' + best.m + ' בניינים מרקמיים'}`,
-      notes: pl.uses.emp && RULES.podiumMust ? [['warn', 'בתא שטח עם תעסוקה התקנון דורש מסד רציף של 2 קומות לפחות, וכאן אין מסד']] : [],
+      notes: pl.uses.emp && RULES.podiumMust ? [['warn', `בתא שטח עם תעסוקה התקנון דורש מסד רציף של ${RULES.podium === 1 ? 'קומה אחת' : RULES.podium + ' קומות'} לפחות, וכאן אין מסד`]] : [],
       capFloors: N, capacity: capOf(RULES.fabricMax, best.fa, best.fr) + capOf(N, best.ta, best.tr), floors, buildings: best.k + best.m, fabricFloors: best.h, towerFloors: Array(best.k).fill(best.n)
     });
   }
@@ -581,7 +581,7 @@
     const q = Math.min(1, pl.balc / avail);
     a.balconies = res.map(f => ({ level: f.level, z: f.z, ps: slots(f, q) })).filter(b => b.ps.length);
     a.balc = { need: pl.balc, avail: Math.round(avail), share: pl.balc / avail, drawn: Math.round(a.balconies.reduce((s, b) => s + area(b.ps), 0)) };
-    a.notes.push(a.balc.share > 1 ? ['cond', `המרפסות לא נכנסות במלואן בעומק 2 מ', בלי החצר הפנימית וקומת הגג: יש מקום לכ־${fmt(avail)} מ"ר מתוך ${fmt(pl.balc)}`] : ['info', `המרפסות תופסות כ־${Math.round(a.balc.share * 100)}% מאורך החזיתות שמותר להצמיד אליהן מרפסת`]);
+    a.notes.push(a.balc.share > 1 ? ['cond', `המרפסות לא נכנסות במלואן בעומק ${RULES.balcony} מ', בלי החצר הפנימית וקומת הגג: יש מקום לכ־${fmt(avail)} מ"ר מתוך ${fmt(pl.balc)}`] : ['info', `המרפסות תופסות כ־${Math.round(a.balc.share * 100)}% מאורך החזיתות שמותר להצמיד אליהן מרפסת`]);
     return a;
   }
 
