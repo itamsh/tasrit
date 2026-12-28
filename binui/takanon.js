@@ -188,6 +188,6 @@
       return !left.length || typed.length && n.drop && !typed.some(p => covered(S, p[0], ids) !== 'all') ? '' : n.pre + left.join(', ') + '.';
     }).filter(Boolean);
   }
-  const api = { TYPES, esc, clip, valid, parse, filled, samePlan, scope, where, read, merge, decide, rival, patch, covered, restore, load, save, assume, KEY };
+  const api = { balanced, lenient, TYPES, esc, clip, valid, parse, filled, samePlan, scope, where, read, merge, decide, rival, patch, covered, restore, load, save, assume, KEY };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BinuiTakanon = api;
 })(typeof window !== 'undefined' ? window : globalThis);
