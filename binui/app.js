@@ -119,7 +119,7 @@
   }
   // schematic typical floor, drawn as a plan
   function drawPlan(plot) {
-    $('#typ').hidden = !lastList.length; if (!lastList.length) return;
+    $('#typ').hidden = !lastList.length; $('#napkin').innerHTML = ''; if (!lastList.length) return;
     $('#ptabs').innerHTML = ''; lastList.forEach((a, i) => { const b = el('button', '', a.title); b.setAttribute('aria-pressed', i === planOf); b.onclick = () => { planOf = i; drawPlan(plot); }; $('#ptabs').append(b); });
     const a = lastList[planOf], p = a.plan, pad = 6, xs = plot.plot.map(q => q[0]), ys = plot.plot.map(q => q[1]), x0 = Math.min(...xs) - pad, y1 = Math.max(...ys) + pad, w = Math.max(...xs) + pad - x0, h = y1 - Math.min(...ys) + pad;
     const d = ps => ps.map(r => 'M' + r.map(q => (q[0] - x0).toFixed(2) + ' ' + (y1 - q[1]).toFixed(2)).join('L') + 'Z').join('');
@@ -130,11 +130,14 @@
       + p.other.map(o => path(o.ps, hex(COL[o.use]), '#3a352c', .2)).join('') + bal.map(b => path(b.ps, '#fff', '#a08a55', .12).replace('<path', '<path class="balc"')).join('')
       + p.homes.map(q => path(q.ps, q.facade < 6 ? '#e8a79a' : q.small ? '#f7e3ae' : '#e9c46a', '#5b4a1e', .22)).join('') + p.cores.map(c => path(c, '#b9bdc1', '#5b4a1e', .2)).join('')
       + p.homes.map(q => { const c = mid(q.ps); return `<text x="${(c[0] - x0).toFixed(1)}" y="${(y1 - c[1] + fs * .35).toFixed(1)}" font-size="${fs.toFixed(1)}" text-anchor="middle">${Math.round(q.area)}</text>`; }).join('') + '</svg>';
+    // homes / common area as drawn, per building type
+    const split = Object.entries({ fabric: 'מרקמי', tower: 'מגדל' }).map(([k, name]) => { const q = p.per.filter(x => x.type === k), ar = q.reduce((s, x) => s + x.area, 0), co = q.reduce((s, x) => s + x.core, 0); return ar ? `${name}: ${fmt(ar - co)} מ"ר לדירות (${Math.round((1 - co / ar) * 100)}%) ו־${fmt(co)} מ"ר לגרעין ולמסדרון` : ''; }).filter(Boolean).join('. ');
+    $('#napkin').innerHTML = `<b>קומה טיפוסית, חלופה "${a.title}".</b> ${split}.`;
     const miss = p.per.reduce((m, q) => m + q.want - q.n, 0), t = p.per.reduce((m, q) => { (m[q.type] = m[q.type] || []).push(q.n); return m; }, {}), say = [];
     if (t.tower) say.push(t.tower.length > 1 ? `${t.tower.join(' ו־')} דירות במגדלים` : `${t.tower[0]} דירות במגדל`);
     if (t.fabric) say.push(`${t.fabric.reduce((x, y) => x + y, 0)} דירות בבנייה המרקמית`);
-    $('#plantext').innerHTML = `<b>קומה ${p.level + 1}: ${say.join(', ')}.</b> דירה ממוצעת כ־${Math.round(p.avg)} מ"ר כולל קירות, ${Math.round(p.smallShare * 100)}% דירות קטנות${p.smallShare < Engine.RULES.small ? ' (התקנון דורש לפחות 20%)' : ''}.` + (miss > Math.max(1, .05 * p.homes.length) ? ` כדי להכניס את כל ${fmt(plot.units)} הדירות צריך בקומה הזו עוד ${miss}, ולכן הדירות יצטרכו להיות קטנות יותר.` : ` בקצב הזה נכנסות בערך כל ${fmt(plot.units)} הדירות.`)
-      + (p.dark ? `<br><span class="bad">${p.dark} דירות עם פחות מ־6 מ' חזית לאור (באדום בהיר).</span>` : '<br>לכל הדירות לפחות 6 מ\' חזית לאור.') + (p.coreShare > .3 ? `<br><span class="bad">הקומה עמוקה: ${Math.round(p.coreShare * 100)}% מהשטח רחוק מהחזית ולא מתאים לדירות.</span>` : '')
+    $('#plantext').innerHTML = `<b>קומה ${p.level + 1}: ${say.join(', ')}.</b> ${split}. דירה ממוצעת כ־${Math.round(p.avg)} מ"ר כולל קירות, ${Math.round(p.smallShare * 100)}% דירות קטנות${p.smallShare < Engine.RULES.small ? ' (התקנון דורש לפחות 20%)' : ''}.` + (miss > Math.max(1, .05 * p.homes.length) ? ` כדי להכניס את כל ${fmt(plot.units)} הדירות צריך בקומה הזו עוד ${miss}, ולכן הדירות יצטרכו להיות קטנות יותר.` : ` בקצב הזה נכנסות בערך כל ${fmt(plot.units)} הדירות.`)
+      + (p.dark ? `<br><span class="bad">${p.dark} דירות עם פחות מ־6 מ' חזית לאור (באדום בהיר).</span>` : '<br>לכל הדירות לפחות 6 מ\' חזית לאור.') + (p.coreShare > .3 ? `<br><span class="bad">הקומה עמוקה: ${Math.round(p.coreShare * 100)}% מהשטח לא מנוצל לדירות.</span>` : '')
       + (a.balconies && !a.setback && Engine.flushSides(plot).length ? '<br>לרחוב שבו קו הבניין יושב על קו המגרש אין מרפסות בולטות: התקנון אוסר לחרוג מקו המגרש.' : '');
   }
   function show(keepCamera) {

@@ -5,7 +5,7 @@
   const S = 100;
 
   // Defaults the user may change. Everything the plan itself says is in RULES.
-  const DEFAULTS = { depth: 17, depthPub: 24, plateRes: 700, plateEmp: 1500, hRes: 3.3, hEmp: 4, hGround: 4.5, hBase: 3.2, mamak: false };
+  const DEFAULTS = { depth: 17, depthPub: 24, plateRes: 700, plateEmp: 1500, coreFabric: 65, coreTower: 130, hRes: 3.3, hEmp: 4, hGround: 4.5, hBase: 3.2, mamak: false };
   // תמל/ 3006, section 6.1 and table 5 notes
   const RULES = { garden: .1, fabricMax: 10, gapFF: 8, gapFT: 10, gapTT: 15, gapTTextraFrom: 25, front: 0.6, roof: 0.7, roofSetback: 3, podium: 2, aslMax: 190, aslCond: 120, frontPub: 0.6, podiumMust: true, balconyAll: false, balcony: 2, green: 2, mamak: 4, shared: 200, small: 0.2, unitAvg: 82, storage: 8 };
   // another plan: start again from the values above, then apply that plan's own values (nothing carries over between plans)
@@ -557,6 +557,12 @@
     return a;
   }
 
+  // Common area of one home floor (stairs, lifts, lobby, corridor). Affects only the typical floor, never whether the rights fit.
+  // Towers have one core; fabric buildings one per ~550 m2 of floor (assumption). Homes get whatever depth is left, 4 to 11 m.
+  const FAB_PER_CORE = 550, coresOf = (type, ar) => type === 'fabric' ? Math.max(1, Math.round(ar / FAB_PER_CORE)) : 1;
+  function homeDepth(b, common) {
+    let lo = 4, hi = 11; for (let i = 0; i < 12; i++) { const d = (lo + hi) / 2; area(offset(b, -d)) > common ? lo = d : hi = d; } return (lo + hi) / 2;
+  }
   // schematic typical floor: a corridor/core band inside, homes along the facade. No rooms.
   function typicalFloor(pl, a, A) {
     const res = a.floors.filter(f => f.use === 'res' && f.level > 0), units = pl.units; if (!res.length || !units) return null;
@@ -567,7 +573,7 @@
     let serial = 0;
     blds.forEach(({ b, use, type }) => {
       if (use !== 'res') return out.other.push({ ps: b, use }); if (area(b) < 35) return out.cores.push(b);
-      const d = type === 'fabric' ? Math.max(4.5, (A.depth - 2) / 2) : 7.5, core = offset(b, -d), band = minus(b, core), neigh = blds.filter(o => o.b !== b).map(o => o.b);
+      const nc = coresOf(type, area(b)), common = nc * (type === 'fabric' ? A.coreFabric : A.coreTower), d = homeDepth(b, common), core = offset(b, -d), band = minus(b, core), neigh = blds.filter(o => o.b !== b).map(o => o.b);
       const n = Math.max(1, Math.round(area(b) * per)), loops = b.map(ring => walk(ring, d, neigh)), tot = loops.reduce((s, l) => s + l.sum, 0); let used = [], got = 0; const before = out.homes.length;
       loops.forEach((l, li) => {
         let k = li === loops.length - 1 ? n - got : Math.round(n * l.sum / tot); got += k; if (k < 1) return;
@@ -586,7 +592,7 @@
       }
       mine.forEach(h => { h.small = h.area <= 88; }); out.homes.splice(before, 1e9, ...mine);
       const all = clean(union(core, minus(band, used)), .3, 1); // corners no home can use join the corridor
-      if (all.length) out.cores.push(all); out.per.push({ type, want: n, n: out.homes.length - before, area: area(b), core: area(b) - area(used) });
+      if (all.length) out.cores.push(all); out.per.push({ type, want: n, n: out.homes.length - before, area: area(b), core: area(b) - area(used), common, cores: nc });
     });
     const H = out.homes; if (!H.length) return null;
     out.avg = H.reduce((s, h) => s + h.area, 0) / H.length; out.dark = H.filter(h => h.facade < 6).length; out.smallShare = H.filter(h => h.small).length / H.length;

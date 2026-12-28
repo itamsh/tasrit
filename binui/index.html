@@ -22,7 +22,7 @@ canvas{display:block;width:100%;height:380px;background:#eef1f3;border-radius:8p
 #annex img{display:block;max-width:100%;max-height:340px;margin:10px 0;border-radius:6px}.panel>p,.panel li{color:var(--mut);font-size:14px}
 label{display:grid;grid-template-columns:1fr auto;margin-top:12px}label input{grid-column:1/-1;width:100%;accent-color:var(--blue)}ul{padding-inline-start:18px;margin:14px 0 0}
 .stage{position:relative;overflow:hidden}.limit{position:absolute;transform:translate(-50%,-50%);color:#fff;font-size:12px;line-height:1.3;padding:1px 7px;border-radius:4px;white-space:nowrap;pointer-events:none}#vlim[aria-pressed=true]{background:#fdebc8;border-color:#e07b00}#vmamak[aria-pressed=true],#ptabs [aria-pressed=true],#vbase[aria-pressed=true],#vbalc[aria-pressed=true]{background:#dfe3e6;border-color:#6b747c}#basetext{color:var(--mut);font-size:14px;margin-bottom:10px}#basetext.bad{color:#96111d}#limtext{color:var(--mut);font-size:14px;margin-bottom:10px}#plotnotes{color:#7a4b00;font-size:14px}
-#typ{margin-top:16px}#ptabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}#plan svg{display:block;width:100%;max-height:620px}#plan text{font-family:"Segoe UI",Arial,sans-serif;fill:#26231d}#plantext .bad{color:#96111d}#nogl{color:#96111d}[hidden]{display:none!important}
+#typ{margin-top:16px}#assume #napkin{margin-top:8px;color:var(--ink)}#ptabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}#plan svg{display:block;width:100%;max-height:620px}#plan text{font-family:"Segoe UI",Arial,sans-serif;fill:#26231d}#plantext .bad{color:#96111d}#nogl{color:#96111d}[hidden]{display:none!important}
 #cards.n4{grid-template-columns:repeat(4,minmax(0,1fr))}#cards.n4 canvas{height:340px}
 @media(max-width:1350px){#cards.n4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:900px){#cards,#cards.n4,.low{grid-template-columns:minmax(0,1fr)}canvas{height:320px}h2{font-size:23px}main{padding:14px}}
@@ -39,6 +39,10 @@ label{display:grid;grid-template-columns:1fr auto;margin-top:12px}label input{gr
 <label>עומק בניין מרקמי<output></output><input type="range" name="depth" min="12" max="24" step="1" data-u="מ'"></label>
 <label>קומת מגדל מגורים<output></output><input type="range" name="plateRes" min="450" max="1000" step="50" data-u='מ"ר'></label>
 <label>קומת מגדל תעסוקה<output></output><input type="range" name="plateEmp" min="900" max="2400" step="100" data-u='מ"ר'></label>
+<label>שטח גרעין בבניין מרקמי<output></output><input type="range" name="coreFabric" min="30" max="120" step="5" data-u='מ"ר'></label>
+<label>שטח גרעין במגדל<output></output><input type="range" name="coreTower" min="70" max="220" step="10" data-u='מ"ר'></label>
+<p>הגרעין כולל מדרגות, מעליות, לובי ומסדרון בקומה. הוא משפיע רק על חלוקת הקומה לדירות, ולא על השאלה אם הזכויות נכנסות. בבניין מרקמי גדול מניחים גרעין לכל 550 מ"ר בערך.</p>
+<p id="napkin"></p>
 <p style="margin-top:12px"><button id="reset">חזרה לברירת המחדל</button></p>
 <ul id="notes"></ul></section></div>
 </main>
