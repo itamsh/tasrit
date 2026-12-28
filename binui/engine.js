@@ -7,7 +7,7 @@
   // Defaults the user may change. Everything the plan itself says is in RULES.
   const DEFAULTS = { depth: 17, depthPub: 24, plateRes: 700, plateEmp: 1500, coreFabric: 65, coreTower: 130, hRes: 3.3, hEmp: 4, hGround: 4.5, hBase: 3.2, mamak: false };
   // תמל/ 3006, section 6.1 and table 5 notes
-  const RULES = { garden: .1, fabricMax: 10, gapFF: 8, gapFT: 10, gapTT: 15, gapTTextraFrom: 25, front: 0.6, roof: 0.7, roofSetback: 3, podium: 2, aslMax: 190, aslCond: 120, frontPub: 0.6, podiumMust: true, balconyAll: false, balcony: 2, green: 2, mamak: 4, shared: 200, small: 0.2, unitAvg: 82, storage: 8 };
+  const RULES = { garden: .1, fabricMax: 10, gapFF: 8, gapFT: 10, gapTT: 15, gapTTextraFrom: 25, front: 0.6, roof: 0.7, roofSetback: 3, podium: 2, aslMax: 190, aslCond: 120, frontPub: 0.6, podiumMust: true, balconyAll: false, balconyOut: true, balcony: 2, green: 2, mamak: 4, shared: 200, small: 0.2, unitAvg: 82, storage: 8 };
   // another plan: start again from the values above, then apply that plan's own values (nothing carries over between plans)
   const BASE = { ...RULES }, BASE_A = { ...DEFAULTS };
   function useRules(r, a) { Object.assign(DEFAULTS, BASE_A, a || {}); Object.keys(RULES).forEach(k => delete RULES[k]); Object.assign(RULES, BASE, r || {}); }
@@ -531,7 +531,7 @@
   // balconies (section 6.1): up to 2 m past the front building line, never past the plot line; elsewhere inside the building lines
   function addBalconies(pl, a) {
     if (a.impossible || !pl.balc) return a;
-    const st = pl.sides.map((s, i) => i).filter(i => RULES.balconyAll || pl.sides[i].street), D = RULES.balcony, ccw = r => ringArea(r) < 0 ? r.slice().reverse() : r, plot = [ccw(pl.plot)];
+    const st = pl.sides.map((s, i) => i).filter(i => RULES.balconyOut && (RULES.balconyAll || pl.sides[i].street)), D = RULES.balcony, ccw = r => ringArea(r) < 0 ? r.slice().reverse() : r, plot = [ccw(pl.plot)];
     const zone = st.reduce((u, i) => union(u, inter(plot, strip(pl.sides[i].pts, D))), inter(plot, pl.envs.map(ccw)));
     const lv = {}; a.floors.forEach(f => (lv[f.level] = lv[f.level] || []).push(f));
     const res = a.floors.filter(f => f.use === 'res' && f.level > 0 && !f.roof), cache = []; // the set-back roof floor has its own terrace
