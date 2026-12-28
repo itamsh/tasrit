@@ -13,6 +13,7 @@ var BINUI = (function () {
   const load = q.get('load');
   if (load) {
     const api = { plan: load, plot: q.get('plot'), onPlot(id) { try { history.replaceState(null, '', '?load=' + encodeURIComponent(load) + '&plot=' + encodeURIComponent(id)); } catch (e) { /* embedded */ } } };
+    const at = +q.get('at') || 0, until = Date.now() + 15000; if (at) $('#lead').textContent = 'טוען את התוכנית…';
     const gone = () => stop('התוכנית לא שמורה בדפדפן הזה', 'פותחים אותה בתצוגת התשריטים, עם טבלה 5, ולוחצים על "הדמיית בינוי".');
     const start = pack => run(['lib/clipper.js', 'lib/three.js', 'engine.js', 'import.js'], () => {
       let d; try { d = BinuiImport.convert(pack); } catch (e) { console.error(e); return stop('לא הצלחנו לקרוא את התוכנית', 'אפשר לנסות לטעון אותה מחדש בתצוגת התשריטים.'); }
@@ -27,7 +28,11 @@ var BINUI = (function () {
     });
     try {
       const o = indexedDB.open('binui_plans', 1); o.onupgradeneeded = () => o.result.createObjectStore('plans', { keyPath: 'key' }); o.onerror = gone;
-      o.onsuccess = () => { const g = o.result.transaction('plans').objectStore('plans').get(load); g.onerror = gone; g.onsuccess = () => { o.result.close(); g.result ? start(g.result) : gone(); }; };
+      o.onsuccess = () => { const read = () => { const g = o.result.transaction('plans').objectStore('plans').get(load); g.onerror = gone; g.onsuccess = () => {
+          const r = g.result; if (r && (!at || r.when >= at)) { o.result.close(); return start(r); }
+          if (!at || Date.now() > until) { o.result.close(); return gone(); }
+          setTimeout(read, 150); // tasrit is still writing it (an older copy of the same plan is not used)
+        }; }; read(); };
     } catch (e) { gone(); }
     return api;
   }
