@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>הדמיית בינוי</title><script>if (!/(\/|\.html)$/.test(location.pathname)) location.replace(location.pathname + "/" + location.search);</script><meta name="description" content="בדיקה אם הזכויות בטבלה 5 נכנסות בין קווי הבניין ובמגבלת הקומות, עם חלופות בינוי בתלת־ממד."><style>
+#site{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}#plans{display:flex;flex-wrap:wrap;gap:8px}
+#plans a{color:inherit;text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:6px 14px;background:var(--card)}#plans a:hover{border-color:var(--blue)}#plans a[aria-current]{background:var(--blue);border-color:var(--blue);color:#fff}
+#site>a{color:var(--blue)}#first{margin-top:12px;padding:10px 14px;border-radius:8px;background:#fdf3df;color:#5f3b00;font-size:14px}#first summary{cursor:pointer}#first ul{margin:6px 0 0}</style>
+<style>
+:root{--ink:#26231d;--mut:#6d675b;--line:#ddd7ca;--bg:#f7f5f0;--card:#fff;--blue:#2b5fb8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",Arial,sans-serif}
+main{max-width:1760px;margin:auto;padding:20px}h1{font-size:18px;margin:0;font-weight:600}h2{font-size:28px;line-height:1.25;margin:18px 0 4px}h3{font-size:19px;margin:0}p{margin:0}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}.top small{color:var(--mut);font-weight:400}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 14px;cursor:pointer}button:hover{border-color:var(--blue)}button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#tabs{display:flex;flex-wrap:wrap;gap:8px}#tabs [aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+#facts{color:var(--mut)}#uses{margin-top:6px}#uses span{margin-inline-end:14px;white-space:nowrap}#uses i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-inline-end:5px;vertical-align:-1px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:16px 0 10px;color:var(--mut);font-size:14px}
+#cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}.card header{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;min-height:52px}.card header p{color:var(--mut);font-size:14px}
+canvas{display:block;width:100%;height:380px;background:#eef1f3;border-radius:8px;margin:8px 0 12px;cursor:grab;touch-action:pan-y}
+.chip{border-radius:99px;padding:3px 12px;font-weight:600;white-space:nowrap}.chip.ok{background:#dcefdc;color:#1d5c2a}.chip.warn{background:#fdebc8;color:#7a4b00}.chip.bad{background:#fbd9da;color:#96111d}.chip.na{background:#e8e6e0;color:#5d584d}
+.floors{font-weight:600}dl{display:flex;flex-wrap:wrap;gap:6px 22px;margin:8px 0}dt{color:var(--mut);font-size:13px}dd{margin:0}
+.note{font-size:14px;margin-top:6px}.note.bad{color:#96111d}.note.warn,.note.cond{color:#7a4b00}.note.info{color:var(--mut)}
+.low{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px}.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+#annex img{display:block;max-width:100%;max-height:340px;margin:10px 0;border-radius:6px}.panel>p,.panel li{color:var(--mut);font-size:14px}
+label{display:grid;grid-template-columns:1fr auto;margin-top:12px}label input{grid-column:1/-1;width:100%;accent-color:var(--blue)}ul{padding-inline-start:18px;margin:14px 0 0}
+.stage{position:relative;overflow:hidden}.limit{position:absolute;transform:translate(-50%,-50%);color:#fff;font-size:12px;line-height:1.3;padding:1px 7px;border-radius:4px;white-space:nowrap;pointer-events:none}#vlim[aria-pressed=true]{background:#fdebc8;border-color:#e07b00}#vmamak[aria-pressed=true],#ptabs [aria-pressed=true],#vbase[aria-pressed=true],#vbalc[aria-pressed=true]{background:#dfe3e6;border-color:#6b747c}#basetext{color:var(--mut);font-size:14px;margin-bottom:10px}#basetext.bad{color:#96111d}#limtext{color:var(--mut);font-size:14px;margin-bottom:10px}#plotnotes{color:#7a4b00;font-size:14px}
+#typ{margin-top:16px}#ptabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}#plan svg{display:block;width:100%;max-height:620px}#plan text{font-family:"Segoe UI",Arial,sans-serif;fill:#26231d}#plantext .bad{color:#96111d}#nogl{color:#96111d}[hidden]{display:none!important}
+#cards.n4{grid-template-columns:repeat(4,minmax(0,1fr))}#cards.n4 canvas{height:340px}
+@media(max-width:1350px){#cards.n4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){#cards,#cards.n4,.low{grid-template-columns:minmax(0,1fr)}canvas{height:320px}h2{font-size:23px}main{padding:14px}}
+</style></head><body><main>
+<div class="top"><h1><span id="ttl">הדמיית בינוי</span></h1><div id="tabs"></div></div>
+<nav id="site" aria-label="תוכניות"><div id="plans"></div><a href="../">לתצוגת התשריטים</a></nav><details id="first"><summary>בדיקה ראשונית: גם חלופה שמסומנת "נכנס" עלולה לסתור הוראות שהכלי לא בודק.</summary><ul id="missing"></ul></details><h2 id="lead"></h2><p id="facts"></p><p id="uses"></p><p id="plotnotes"></p>
+<div class="bar"><button id="v3d">תלת־ממד</button><button id="vtop">מבט מלמעלה</button><button id="vlim" aria-pressed="true">מגבלת גובה</button><button id="vbalc" aria-pressed="true">מרפסות</button><button id="vmamak" aria-pressed="false"></button><button id="vbase" aria-pressed="false">מרתפים</button><span>גרירה מסובבת את כל החלופות יחד. נפח כחול שקוף: המותר לפי קווי הבניין ומספר הקומות. אדום: מה שחורג ממנו.</span></div>
+<p id="limtext"></p><p id="basetext"></p>
+<p id="nogl" hidden>הדפדפן הזה לא מציג תלת־ממד (WebGL כבוי).</p>
+<section id="cards"></section>
+<section class="panel" id="typ"><h3>קומה טיפוסית</h3><p>חלוקה סכמטית לדירות. המספר הוא שטח הדירה במ"ר, כולל קירות. אפור: מסדרון וגרעין. צהוב בהיר: דירה קטנה. סגול: משרדים. לבן: מרפסות.</p><div id="ptabs"></div><div id="plan"></div><p id="plantext"></p></section>
+<div class="low"><section class="panel" id="annex"><h3>ההעמדה של המתכנן</h3><img alt="קטע מנספח הבינוי של התוכנית"><p></p></section>
+<section class="panel" id="assume"><h3>הנחות הכלי</h3><p>כל השאר נלקח מהתקנון ומהתשריט.</p>
+<label>עומק בניין מרקמי<output></output><input type="range" name="depth" min="12" max="24" step="1" data-u="מ'"></label>
+<label>קומת מגדל מגורים<output></output><input type="range" name="plateRes" min="450" max="1000" step="50" data-u='מ"ר'></label>
+<label>קומת מגדל תעסוקה<output></output><input type="range" name="plateEmp" min="900" max="2400" step="100" data-u='מ"ר'></label>
+<p style="margin-top:12px"><button id="reset">חזרה לברירת המחדל</button></p>
+<ul id="notes"></ul></section></div>
+</main>
+<script src="plans.js"></script>
+<script src="boot.js"></script>
+</body></html>
