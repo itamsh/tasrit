@@ -19,7 +19,7 @@ var BINUI = (function () {
     const api = { plan: load, plot: q.get('plot'), onPlot(id) { try { history.replaceState(null, '', '?load=' + encodeURIComponent(load) + '&plot=' + encodeURIComponent(id)); } catch (e) { /* embedded */ } } };
     const at = +q.get('at') || 0, until = Date.now() + 15000; if (at) $('#lead').textContent = 'טוען את התוכנית…';
     const gone = () => stop('התוכנית לא שמורה בדפדפן הזה', 'פותחים אותה בתצוגת התשריטים, עם טבלה 5, ולוחצים על "הדמיית בינוי".');
-    const start = pack => run(['lib/clipper.js', 'lib/three.js', 'engine.js', 'import.js', 'takanon.js', 'checklist.js', 'questions.js'], () => {
+    const start = pack => run(['lib/clipper.js', 'lib/three.js', 'engine.js', 'inspect.js', 'import.js', 'takanon.js', 'checklist.js', 'questions.js'], () => {
       let d; try { d = BinuiImport.convert(pack); } catch (e) { console.error(e); return stop('לא הצלחנו לקרוא את התוכנית', 'אפשר לנסות לטעון אותה מחדש בתצוגת התשריטים.'); }
       const by = {}; d.skipped.forEach(s => { (by[s.why] = by[s.why] || []).push(s.n); });
       const out = Object.keys(by).map(w => 'לא נבדקו: ' + by[w].join(', ') + ' (' + w + ').');
@@ -56,6 +56,6 @@ var BINUI = (function () {
   const c = BINUI_PLANS[key];
   title(c.plan, c.place);
   window.PLAN_INFO = { read: true, plan: c.plan, notes: c.notes, missing: c.missing, skipped: [] };
-  run(['lib/clipper.js', 'lib/three.js', 'engine.js', 'data/' + key + '.js', 'app.js']);
+  run(['lib/clipper.js', 'lib/three.js', 'engine.js', 'inspect.js', 'data/' + key + '.js', 'app.js']);
   return api;
 })();

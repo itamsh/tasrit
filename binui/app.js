@@ -63,15 +63,15 @@ const shapes=ps=>ps.filter(r=>area(r)>0).map(o=>{const s=new THREE.Shape(o.map(p
 const LIMR=125;let tags=[];const tallest=p=>Math.max(0,...p.alts.map(a=>a.raw.height)),limits=p=>typeof p.gl==='number'&&Engine.RULES.aslMax<1e6?[[Engine.RULES.aslCond,0xe07b00],[Engine.RULES.aslMax,0xc1121f]].map(([v,color])=>({v,color,z:v-p.gl})).filter(l=>tallest(p)>=.6*l.z):[];
 function hnote(p){if(Engine.RULES.unread&&okd().some(i=>(i.type==='aslMax'||i.type==='aslCond')&&(!i.ids||i.ids.includes(id))))return'גובה הקרקע במגרש לא ידוע, ולכן מגבלת הגובה מעל פני הים נבדקה רק מול גובה הבניין עצמו';if(Engine.RULES.aslMax>=1e6)return p.maxH?'':Engine.RULES.unread?'בטבלה 5 אין הגבלת גובה במטרים, ולא נבדק אם יש כזאת בתקנון':'בתקנון אין הגבלת גובה במטרים';const n=limits(p).length;
   return n?`המשטחים האופקיים: הגובה המרבי מעל פני הים. כתום: ${Engine.RULES.aslCond} מ', מעליו ההיתר מותנה בהפסקת הפעילות בשדה התעופה.${n>1?` אדום: ${Engine.RULES.aslMax} מ', הגובה המרבי בתוכנית.`:''}`:typeof p.gl==='number'?`החלופה הגבוהה מגיעה לכ־${Math.round(tallest(p)+p.gl)} מ' מעל פני הים, רחוק מהסף של ${Engine.RULES.aslCond} מ'`:''}
-function build(p,a){
+function build(p,a,V){
   const sc=new THREE.Scene(),g=new THREE.Group();g.rotation.x=-Math.PI/2;sc.add(g);sc.add(new THREE.HemisphereLight(0xffffff,0x9aa6b0,2.1));const sun=new THREE.DirectionalLight(0xffffff,1.9);sun.position.set(-90,160,110);sc.add(sun);
   const flat=(r,c,z)=>{const m=new THREE.Mesh(new THREE.ShapeGeometry(shapes([ccw(r)])),new THREE.MeshBasicMaterial({color:c,transparent:true}));m.position.z=z;m.userData.ground=true;g.add(m)},line=(r,c,z)=>g.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(r.map(v=>new THREE.Vector3(v[0],v[1],z))),new THREE.LineBasicMaterial({color:c})));
   p.ctx.forEach(c=>flat(c.p,GR[c.k],-.3));flat(p.plot,0xfafafa,0);line(p.plot,0x17232f,.15);p.envs.forEach(r=>line(r,0xc1121f,.2));
   const add=(ps,h,z,mat,tag,edge)=>{const sh=shapes(ps);if(!sh.length)return;const o=new THREE.ExtrudeGeometry(sh,{depth:h,bevelEnabled:false}),m=new THREE.Mesh(o,mat);m.position.z=z;m.userData[tag]=true;g.add(m);if(edge){const l=new THREE.LineSegments(new THREE.EdgesGeometry(o,30),edge);l.position.z=z;l.userData[tag]=true;g.add(l)}};
   const em=new THREE.LineBasicMaterial({color:0x26323d,transparent:true,opacity:.45});
-  a.f.forEach(f=>{const s=shapes(f.ps);if(!s.length)return;const o=new THREE.ExtrudeGeometry(s,{depth:f.h,bevelEnabled:false}),m=new THREE.Mesh(o,new THREE.MeshLambertMaterial({color:f.o?0xd01c2b:COL[f.u]})),l=new THREE.LineSegments(new THREE.EdgesGeometry(o,30),em);m.position.z=l.position.z=f.z+.25;g.add(m,l)});
+  (V?V.pieces:a.f).forEach(f=>{const s=shapes(f.ps);if(!s.length)return;const o=new THREE.ExtrudeGeometry(s,{depth:f.h,bevelEnabled:false}),m=new THREE.Mesh(o,new THREE.MeshLambertMaterial({color:f.o?0xd01c2b:COL[f.u]})),l=new THREE.LineSegments(new THREE.EdgesGeometry(o,30),em);m.position.z=l.position.z=f.z+.25;if(V)m.userData.pick=l.userData.pick=f;g.add(m,l)});
   if(a.raw.yard)a.raw.yard.length&&add(a.raw.yard,.05,.2,new THREE.MeshBasicMaterial({color:0x8fc46a}),'yard');
-  (a.raw.balconies||[]).forEach(b=>{add(b.ps,.2,b.z+.25,new THREE.MeshLambertMaterial({color:0xf4e3bb}),'balc');add(b.ps,1.05,b.z+.25,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.18,depthWrite:false}),'balc')});
+  (V?V.balcony:a.raw.balconies||[]).forEach(b=>{const k0=g.children.length;add(b.ps,.2,b.z+.25,new THREE.MeshLambertMaterial({color:0xf4e3bb}),'balc');add(b.ps,1.05,b.z+.25,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.18,depthWrite:false}),'balc');if(V)g.children.slice(k0).forEach(o=>{o.userData.pick=b})});
   if(p.base)p.base.levels.forEach(l=>l.ps.length&&add(l.ps,l.h,l.z-.5,new THREE.MeshLambertMaterial({color:0x8f9aa4}),'base',em));
   limits(p).forEach(l=>{const r=[];for(let i=0;i<72;i++)r.push([LIMR*Math.cos(i/36*Math.PI),LIMR*Math.sin(i/36*Math.PI)]);const m=new THREE.Mesh(new THREE.ShapeGeometry(shapes([r])),new THREE.MeshBasicMaterial({color:l.color,transparent:true,opacity:.2,depthWrite:false,side:THREE.DoubleSide}));m.position.z=l.z;const e=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(r.map(v=>new THREE.Vector3(v[0],v[1],l.z))),new THREE.LineBasicMaterial({color:l.color}));m.userData.limit=e.userData.limit=true;g.add(m,e)});
   add(p.envs.map(ccw),a.raw.limitH,.25,new THREE.MeshBasicMaterial({color:0x3f8fd6,transparent:true,opacity:.06,depthWrite:false,side:THREE.DoubleSide}),'lim',new THREE.LineBasicMaterial({color:0x3f8fd6,transparent:true,opacity:.5}));
@@ -135,6 +135,7 @@ let told=true;const tell=()=>{$('#ftext').hidden=!told;$('#ft').textContent=told
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const c=$('#app').classList,k=b.dataset.p,on=c.toggle(k);if(k==='nomap'){const h=$('#pick');on?$('#head').append(h):$('#map').append(h);}zoomed();redraw()});
 // ---- side panel
 function pane(){
+  if(X.sel&&X.m)return inspectPane();
   const p=D.plots[id],a=p.alts[alt]||{none:1,raw:{},tw:[],notes:[]},miss=D.missing.length;document.querySelectorAll('#tabs [role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));let h='';
   if(tab==='res'){
     const R0=Object.values(p.uses).reduce((x,y)=>x+y,0),O={bad:0,warn:1,cond:2,info:3},N=a.notes.slice().sort((x,y)=>O[x[0]]-O[y[0]]),imp=N.filter(n=>n[0]!=='info'),inf=N.filter(n=>n[0]==='info');
@@ -215,16 +216,74 @@ function takDo(k,i){
   else if(k==='save'){const it=TS.items.find(x=>x.id===i),T=it&&TK.TYPES[it.type],raw=String($('#ted').value).trim();if(it&&TK.decide(TS,i,'ok',T.bool?raw==='1':raw===''?null:+raw))next();else if(T)U.err=T.bool?ERR.edit:`צריך מספר${T.int?' שלם':''} בין ${T.min} ל־${T.max}.`}
   badge();if(JSON.stringify(ids.map(p=>TK.patch(TS,p)))!==was)again();else pane();
 }
-$('#pane').onclick=e=>{const b=e.target.closest&&e.target.closest('button')||e.target;if(b.id==='miss'){tab='tak';pane()}else if(b.id==='reset'){A={...Engine.DEFAULTS};again()}else if(TK&&b.dataset&&b.dataset.k)takDo(b.dataset.k,b.dataset.i)};
-document.querySelectorAll('#tabs [role=tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;pane()});
+$('#pane').onclick=e=>{const b=e.target.closest&&e.target.closest('button')||e.target;if(b.dataset&&b.dataset.q)return inspectDo(b.dataset);if(b.id==='miss'){tab='tak';pane()}else if(b.id==='reset'){A={...Engine.DEFAULTS};again()}else if(TK&&b.dataset&&b.dataset.k)takDo(b.dataset.k,b.dataset.i)};
+document.querySelectorAll('#tabs [role=tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;if(X.sel)inspect();else pane()});
 $('#pane').oninput=e=>{const i=e.target;if(i.id==='tin'){U.text=i.value;U.swap=null}if(i.name)i.parentElement.querySelector('output').textContent=i.value+' '+i.dataset.u};$('#pane').onchange=e=>{const i=e.target;if(i.name){A[i.name]=+i.value;again()}};
 // new assumptions: same plot, same alternative, same camera
 function again(){const t=D.plots[id].alts[alt];ids.forEach(i=>{if(i!==id)delete D.best[i]});pick(id,true,t&&t.raw.key);rest()}
-$('#tak').hidden=false;badge();$('#tak').onclick=()=>{if($('#app').classList.contains('noside'))$('#side .strip').onclick();tab='tak';pane()};
+$('#tak').hidden=false;badge();$('#tak').onclick=()=>{if($('#app').classList.contains('noside'))$('#side .strip').onclick();tab='tak';if(X.sel)inspect();else pane()};
 $('#skip').hidden=!INFO.skipped.length;$('#skip').textContent=INFO.skipped.join(' ');
 // the other plots are checked one at a time, so the page stays responsive; after a change of assumption the map is computed again
 let run=0;function rest(){const me=++run,L=ids.filter(i=>!D.best[i]);let t=Date.now();const step=()=>{if(me!==run)return;const i=L.shift();if(i===undefined)return drawMap();if(!D.best[i]){try{status(i,best(calc(i)))}catch(e){console.error(i,e);status(i,'bad')}rulesOf(id)}if(Date.now()-t>400){drawMap();t=Date.now()}setTimeout(step,0)};if(L.length)setTimeout(step,30)}
-function setAlt(i,fromPick){alt=i;const p=D.plots[id];document.querySelectorAll('#alts button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));free(scene);scene=null;tags.forEach(l=>l.el.remove());tags=[];if(!p.alts[i]){pane();$('#ct').textContent='';$('#psvg').innerHTML='';$('#fkey').innerHTML='';$('#ftext').textContent='';$('#fcap').textContent='';return}scene=build(p,p.alts[i]);tags=limits(p).map(l=>{const e=document.createElement('span');e.className='limit';e.textContent=l.v+" מ' מעל פני הים";e.style.background=hex(l.color);$('#stage').append(e);return{el:e,z:l.z}});pane();$('#ct').textContent='הדמיה: '+p.alts[i].t;$('#on').textContent='להציג כאן את הבניינים מההדמיה: '+p.alts[i].t;annex();floorPlan();if(!fromPick)redraw()}
+// ---- inspect layer (approved sketch: sketch/inspect_sketch.html): click a building, click it again for a floor. Numbers: src/inspect.js
+const IN=BinuiInspect,X={m:null,sel:null};// sel: null = closed, {u:null} = all buildings, {u} = one building, {u,l} = one of its floors
+const lvl=l=>l?`קומה ${l+1}`:'קומה 1 (קרקע)',unit=()=>X.sel&&X.sel.u!==null?X.m.units[X.sel.u]:null,floorOf=()=>{const u=unit();return u&&X.sel.l!==null?u.floors.find(f=>f.level===X.sel.l):null},m2=n=>fmt(n)+' מ"ר';
+function inspect(u,l){ // no arguments = close
+  X.sel=u===undefined?null:{u,l:l===undefined?null:l};if(X.sel&&$('#app').classList.contains('noside'))$('#side .strip').onclick();
+  paint();pane();$('#pane').scrollTop=0;redraw();
+}
+const EDGE={on:new THREE.LineBasicMaterial({color:0x0b141c}),near:new THREE.LineBasicMaterial({color:0x26323d,transparent:true,opacity:.22}),far:new THREE.LineBasicMaterial({color:0x26323d,transparent:true,opacity:.1})};
+function paint(){
+  const s=X.sel,pickd=s&&s.u!==null;$('#ti').setAttribute('aria-pressed',!!s);
+  if(scene)scene.traverse(o=>{const k=o.userData.pick;if(!k||!o.material)return;const near=pickd&&k.unit===s.u,on=!pickd||near&&(s.l===null||k.level===s.l),st=on?'on':near?'near':'far';
+    if(o.isLineSegments){o.userData.edge=o.userData.edge||o.material;o.material=pickd?EDGE[st]:o.userData.edge;return}
+    const m=o.material,b=o.userData.was=o.userData.was||{o:m.opacity,t:m.transparent};m.opacity=b.o*(on?1:near?.4:.13);const t=on?b.t:true;if(m.transparent!==t){m.transparent=t;m.needsUpdate=true}});
+  const u=pickd&&unit(),f=u&&floorOf();$('#chip').hidden=!u;if(u)$('#chipt').textContent=`${u.name}${f?', '+lvl(f.level):''}: ${m2((f||u).area)}`;
+}
+function clickAt(x,y){ // screen point -> building; a second click on the same building -> the floor under the mouse
+  if(!X.m||!scene)return;const r=$('#cv').getBoundingClientRect(),n=[(x-r.left)/r.width*2-1,1-(y-r.top)/r.height*2];cam.updateMatrixWorld();
+  const a=new THREE.Vector3(n[0],n[1],-1).unproject(cam),b=new THREE.Vector3(n[0],n[1],.5).unproject(cam),P=IN.pick([a.x,-a.z,a.y],[b.x-a.x,a.z-b.z,b.y-a.y],X.m.pieces);
+  if(!P){if(X.sel)inspect();return}
+  if(X.sel&&X.sel.u===P.unit)inspect(P.unit,P.level);else inspect(P.unit);
+}
+{let at=null,fingers=0;const s=$('#stage'); // a drag turns the model and never selects
+s.addEventListener('pointerdown',e=>{if(e.target!==$('#cv'))return;fingers++;at=fingers===1&&!e.button?[e.clientX,e.clientY]:null});
+s.addEventListener('pointermove',e=>{if(at&&Math.hypot(e.clientX-at[0],e.clientY-at[1])>6)at=null});
+s.addEventListener('pointerup',e=>{fingers=0;if(at){at=null;clickAt(e.clientX,e.clientY)}});s.addEventListener('pointercancel',()=>{fingers=0;at=null})}
+$('#ti').onclick=()=>X.sel?inspect():inspect(null);$('#chipx').onclick=()=>inspect();
+addEventListener('keydown',e=>{if(e.key==='Escape'&&X.sel)inspect()});
+function inspectPane(){
+  const p=D.plots[id],m=X.m,u=unit(),f=floorOf(),raw=p.alts[alt].raw,dot=k=>`<i style="background:${hex(COL[k])}"></i>`,tr=(t,v)=>`<dt>${t}</dt><dd>${v}</dd>`,mut=t=>`<p class="mut">${t}</p>`,n=(t,c)=>`<p class="n${c?' '+c:''}">${t}</p>`,uses=o=>Object.keys(USE).filter(k=>o[k]>.5),as=' <em class="as">הנחה</em>';
+  document.querySelectorAll('#tabs [role=tab]').forEach(b=>b.setAttribute('aria-selected',false));
+  const path=`<div class="ih"><nav aria-label="מיקום בפירוט">${u?'<button class="link" data-q="all">כל הבניינים</button> / '+(f?`<button class="link" data-q="unit">${u.name}</button> / <b>${lvl(f.level)}</b>`:`<b>${u.name}</b>`):'<b>כל הבניינים</b>'}</nav><button class="go" data-q="x">סגירה</button></div>`;
+  const total=(t,a)=>`<h3>${t}</h3><p class="tot">${m2(a)}</p>`,split=(o,b)=>'<dl class="us">'+uses(o).map(k=>tr(dot(k)+USE[k],m2(o[k]))).join('')+(b>.5?tr('מרפסות, בנוסף',m2(b)):'')+'</dl>';
+  let h;
+  if(f){
+    const i=u.floors.indexOf(f),step=(j,t,q)=>`<button class="go" data-q="${q}"${u.floors[j]?'':' disabled'}>${t}</button>`;
+    h=total(`${lvl(f.level)} ב${u.name}`,f.area)+`<div class="acts">${step(i+1,'קומה למעלה','up')}${step(i-1,'קומה למטה','down')}<button class="go" data-q="unit">כל הבניין</button></div>`+(f.over?n('הקומה מעל מספר הקומות המותר.','bad'):'')+'<div style="height:12px"></div>'+split(f.uses,f.balc)
+      +(f.core?`<h3>חלוקת המגורים בקומה</h3><dl>${tr('לדירות',m2(f.core.homes))}${tr('גרעין ומסדרון'+as,m2(f.core.core))}</dl>`+(f.core.same?mut(`לפי הקומה הטיפוסית (${lvl(m.typical)}), שצורתה זהה.`):''):mut('הגרעין לא חושב בקומה הזאת. הכלי מחשב אותו רק לקומת מגורים טיפוסית.'));
+  }else if(u){
+    const c=u.floors.find(q=>q.core&&!q.core.same),what=r=>uses(r.f.uses).map(k=>dot(k)+USE[k]+(uses(r.f.uses).length>1?' '+fmt(r.f.uses[k]):'')).join(' ');
+    h=total(u.name,u.area)+split(u.uses,u.balc)+(u.over>.5?n(`${m2(u.over)} בקומות שמעל המותר (באדום).`,'bad'):'')
+      +'<h3>קומות</h3>'+IN.rows(u).reverse().map(r=>`<div class="row"><button data-q="floor" data-l="${r.from}"><span>${r.n>1?`קומות ${r.from+1} עד ${r.to+1}`:lvl(r.from)}${r.f.over?' <em class="st bad">מעל המותר</em>':''}<small>${what(r)}</small></span><b>${m2(r.f.area)}${r.n>1?'<small>לכל קומה</small>':''}</b></button></div>`).join('')
+      +mut((u.type==='tower'?'גודל קומת המגדל הוא הנחה של הכלי.':'עומק הבניין הוא הנחה של הכלי.')+(c?` גם הגרעין והמסדרון: כ־${m2(c.core.core)} ב${lvl(c.level)}, הקומה הטיפוסית.`:''));
+  }else{
+    const R0=Object.values(p.uses).reduce((x,y)=>x+y,0),more=m.area-R0,ks=Object.keys(USE).filter(k=>m.uses[k]>.5||p.uses[k]),no=[];
+    if(p.base)no.push(`מרתפים: ${m2(p.base.need)} לכל המגרש.`);if(raw.shared)no.push(`שטחים משותפים: לפחות ${m2(raw.shared)} לכל המגרש, לא מצוירים בנפרד.`);no.push('שטח עיקרי ושטח שירות: מחושבים יחד.');
+    h=mut('לחיצה על בניין, במודל או ברשימה, מציגה את השטחים שלו. לחיצה נוספת על אותו בניין במודל בוחרת קומה.').replace('class="mut"','class="mut" style="margin-top:0"')
+      +'<h3>בניינים</h3>'+m.units.map(q=>`<div class="row"><button data-q="open" data-u="${q.id}"><span>${q.name}<small>${uses(q.uses).map(k=>dot(k)+USE[k]).join(' ')}</small></span><b>${m2(q.area)}</b></button></div>`).join('')
+      +`<h3>מה מצויר מול הזכויות</h3><table><tr><td></td><th>מצויר</th><th>זכויות</th></tr>${ks.map(k=>`<tr><td>${dot(k)}${USE[k]}</td><td>${fmt(m.uses[k]||0)}</td><td>${fmt(p.uses[k]||0)}</td></tr>`).join('')}<tr class="sum"><td>סך הכול, מ"ר</td><td>${fmt(m.area)}</td><td>${fmt(R0)}</td></tr>${raw.balc?`<tr><td>מרפסות, בנוסף</td><td>${fmt(m.balc)}</td><td>${fmt(raw.balc.need)}</td></tr>`:''}</table>`
+      +(more>Math.max(20,.003*R0)?n(`מצוירים ${m2(more)} יותר מהזכויות: קומות מצוירות שלמות, גם כשהזכויות נגמרות באמצע קומה.`):'')+(ks.length>1?mut('קומה עם כמה שימושים נספרת בדרך כלל לפי השימוש העיקרי בה.'):'')
+      +'<h3>לא מחולק לבניינים</h3><ul>'+no.map(t=>`<li>${t}</li>`).join('')+'</ul>';
+  }
+  $('#pane').innerHTML=path+h+mut('המספרים מעוגלים.');
+}
+function inspectDo(d){
+  const u=unit(),f=floorOf(),i=f?u.floors.indexOf(f):-1,q=d.q;
+  if(q==='x')inspect();else if(q==='all')inspect(null);else if(q==='open')inspect(+d.u);else if(q==='unit')inspect(u.id);else if(q==='floor')inspect(u.id,+d.l);
+  else{const t=u.floors[i+(q==='up'?1:-1)];if(t)inspect(u.id,t.level);const b=$(`#pane [data-q="${q}"]`);if(b&&b.focus)b.focus()} // keep the keyboard on the same button
+}
+function setAlt(i,fromPick){alt=i;X.m=null;if(X.sel)X.sel={u:null,l:null};const p=D.plots[id];document.querySelectorAll('#alts button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));free(scene);scene=null;tags.forEach(l=>l.el.remove());tags=[];if(!p.alts[i]){pane();$('#ct').textContent='';$('#psvg').innerHTML='';$('#fkey').innerHTML='';$('#ftext').textContent='';$('#fcap').textContent='';return}X.m=IN.make(p.alts[i].raw);scene=build(p,p.alts[i],X.m);paint();tags=limits(p).map(l=>{const e=document.createElement('span');e.className='limit';e.textContent=l.v+" מ' מעל פני הים";e.style.background=hex(l.color);$('#stage').append(e);return{el:e,z:l.z}});pane();$('#ct').textContent='הדמיה: '+p.alts[i].t;$('#on').textContent='להציג כאן את הבניינים מההדמיה: '+p.alts[i].t;annex();floorPlan();if(!fromPick)redraw()}
 function pick(k,keep,key){
   id=k;if(!keep){Z.k=1;Z.x=Z.y=null}const p=D.plots[id]=calc(id);status(id,best(p));const n=p.alts.filter(a=>a.st!=='bad').length;$('#sel').value=id;drawMap();mapShow();
   $('#lead').textContent=`מגרש ${id}: `+(!p.alts.length?'אין חלופה אפשרית':n===p.alts.length?'הזכויות נכנסות בכל החלופות':n?`הזכויות נכנסות ב־${n} מתוך ${p.alts.length} חלופות`:'הזכויות לא נכנסות באף חלופה');
@@ -239,5 +298,5 @@ try{R=new THREE.WebGLRenderer({canvas:$('#cv'),antialias:true,alpha:true,preserv
 $('#tb').onclick=()=>{balc=!balc;$('#tb').setAttribute('aria-pressed',balc);floorPlan();redraw()};$('#tm').onclick=()=>{cellar=!cellar;$('#tm').setAttribute('aria-pressed',cellar);pane();redraw()};
 $('#tv').onclick=()=>{showLim=!showLim;$('#tv').setAttribute('aria-pressed',showLim);redraw()};$('#tk').onclick=()=>{A.mamak=!A.mamak;again()};
 $('#t3').onclick=()=>look(false);$('#tt').onclick=()=>look(true);addEventListener('resize',()=>{redraw();zoomed()});mode('none');pick(id);rest();
-window.__app={ts:()=>TS,cl:()=>CL,U,takDo,by:v=>{by=v;drawMap()},M,drawMap,Z,A:()=>A,set:(n,v)=>{A[n]=v;again()},D,scene:()=>scene,mode,pick,setAlt,alt:()=>alt,id:()=>id,tab:t=>{tab=t;pane()}};
+window.__app={X,inspect,clickAt,cam,ts:()=>TS,cl:()=>CL,U,takDo,by:v=>{by=v;drawMap()},M,drawMap,Z,A:()=>A,set:(n,v)=>{A[n]=v;again()},D,scene:()=>scene,mode,pick,setAlt,alt:()=>alt,id:()=>id,tab:t=>{tab=t;pane()}};
 })();
