@@ -26,7 +26,10 @@ var BINUI = (function () {
       const name = String(pack.name || '').replace(/[<>&]/g, ' ');
       title(d.plan, name);
       if (!Object.keys(d.plots).length) return stop('אין בתוכנית תאי שטח שאפשר להציג', out.join(' ') || 'לא נמצאו בטבלה 5 זכויות בנייה מעל הקרקע שמתאימות לתשריט.');
-      window.PLAN_INFO = { read: false, plan: d.plan, notes: BinuiImport.NOTES, missing: BinuiImport.MISSING, skipped: out };
+      // the instructions file itself, as tasrit fetched it (kept in this browser only), or the plan's page on mavat
+      const docs = []; try { (pack.docs || []).forEach(f => docs.push({ name: String(f.name || ''), href: URL.createObjectURL(f) })); } catch (e) { console.error(e); }
+      const url = /^https:\/\/mavat\.iplan\.gov\.il\/SV4\/\d+\/\d+\/\d+/.test(pack.url || '') ? pack.url : '';
+      window.PLAN_INFO = { read: false, docs, url, plan: d.plan, notes: BinuiImport.NOTES, missing: BinuiImport.MISSING, skipped: out };
       window.PLAN_DATA = d; window.PLAN_MAP = d.map; window.GROUND_LEVEL = {}; window.ANNEX = {}; run(['app.js']);
     });
     try {
