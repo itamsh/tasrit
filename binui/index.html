@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>הדמיית בינוי</title><script>if (!/(\/|\.html)$/.test(location.pathname)) location.replace(location.pathname + "/" + location.search);</script><meta name="description" content="בדיקה אם הזכויות בטבלה 5 נכנסות בין קווי הבניין ובמגבלת הקומות, עם חלופות בינוי בתלת־ממד."><style>
 #site{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}#plans{display:flex;flex-wrap:wrap;gap:8px}
 #plans a{color:inherit;text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:6px 14px;background:var(--card)}#plans a:hover{border-color:var(--blue)}#plans a[aria-current]{background:var(--blue);border-color:var(--blue);color:#fff}
-#site>a{color:var(--blue)}#first{margin-top:12px;padding:10px 14px;border-radius:8px;background:#fdf3df;color:#5f3b00;font-size:14px}#first summary{cursor:pointer}#first ul{margin:6px 0 0}</style>
+#site>a{color:var(--blue)}#unread{margin-top:12px;padding:12px 14px;border-radius:8px;border:1px solid #c98a1b;background:#fdebc8;color:#5f3b00}#first{margin-top:12px;padding:10px 14px;border-radius:8px;background:#fdf3df;color:#5f3b00;font-size:14px}#first summary{cursor:pointer}#first ul{margin:6px 0 0}</style>
 <style>
 :root{--ink:#26231d;--mut:#6d675b;--line:#ddd7ca;--bg:#f7f5f0;--card:#fff;--blue:#2b5fb8}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",Arial,sans-serif}
@@ -28,14 +28,14 @@ label{display:grid;grid-template-columns:1fr auto;margin-top:12px}label input{gr
 @media(max-width:900px){#cards,#cards.n4,.low{grid-template-columns:minmax(0,1fr)}canvas{height:320px}h2{font-size:23px}main{padding:14px}}
 </style></head><body><main>
 <div class="top"><h1><span id="ttl">הדמיית בינוי</span></h1><div id="tabs"></div></div>
-<nav id="site" aria-label="תוכניות"><div id="plans"></div><a href="../">לתצוגת התשריטים</a></nav><details id="first"><summary>בדיקה ראשונית: גם חלופה שמסומנת "נכנס" עלולה לסתור הוראות שהכלי לא בודק.</summary><ul id="missing"></ul></details><h2 id="lead"></h2><p id="facts"></p><p id="uses"></p><p id="plotnotes"></p>
+<nav id="site" aria-label="תוכניות"><div id="plans"></div><a href="../">לתצוגת התשריטים</a></nav><p id="unread" hidden><b>התקנון של התוכנית לא נקרא.</b> ההדמיה מבוססת על טבלה 5 ועל התשריט בלבד, עם הנחות ברירת מחדל. "נכנס" כאן הוא כיוון ראשוני, לא בדיקת התאמה לתוכנית.</p><details id="first"><summary>בדיקה ראשונית: גם חלופה שמסומנת "נכנס" עלולה לסתור הוראות שהכלי לא בודק.</summary><ul id="missing"></ul></details><h2 id="lead"></h2><p id="facts"></p><p id="uses"></p><p id="plotnotes"></p>
 <div class="bar"><button id="v3d">תלת־ממד</button><button id="vtop">מבט מלמעלה</button><button id="vlim" aria-pressed="true">מגבלת גובה</button><button id="vbalc" aria-pressed="true">מרפסות</button><button id="vmamak" aria-pressed="false"></button><button id="vbase" aria-pressed="false">מרתפים</button><span>גרירה מסובבת את כל החלופות יחד. נפח כחול שקוף: המותר לפי קווי הבניין ומספר הקומות. אדום: מה שחורג ממנו.</span></div>
 <p id="limtext"></p><p id="basetext"></p>
 <p id="nogl" hidden>הדפדפן הזה לא מציג תלת־ממד (WebGL כבוי).</p>
 <section id="cards"></section>
 <section class="panel" id="typ"><h3>קומה טיפוסית</h3><p>חלוקה סכמטית לדירות. המספר הוא שטח הדירה במ"ר, כולל קירות. אפור: מסדרון וגרעין. צהוב בהיר: דירה קטנה. סגול: משרדים. לבן: מרפסות.</p><div id="ptabs"></div><div id="plan"></div><p id="plantext"></p></section>
 <div class="low"><section class="panel" id="annex"><h3>ההעמדה של המתכנן</h3><img alt="קטע מנספח הבינוי של התוכנית"><p></p></section>
-<section class="panel" id="assume"><h3>הנחות הכלי</h3><p>כל השאר נלקח מהתקנון ומהתשריט.</p>
+<section class="panel" id="assume"><h3>הנחות הכלי</h3><p id="src">כל השאר נלקח מהתקנון ומהתשריט.</p>
 <label>עומק בניין מרקמי<output></output><input type="range" name="depth" min="12" max="24" step="1" data-u="מ'"></label>
 <label>קומת מגדל מגורים<output></output><input type="range" name="plateRes" min="450" max="1000" step="50" data-u='מ"ר'></label>
 <label>קומת מגדל תעסוקה<output></output><input type="range" name="plateEmp" min="900" max="2400" step="100" data-u='מ"ר'></label>

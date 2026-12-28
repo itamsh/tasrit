@@ -7,7 +7,7 @@
   // Defaults the user may change. Everything the plan itself says is in RULES.
   const DEFAULTS = { depth: 17, depthPub: 24, plateRes: 700, plateEmp: 1500, coreFabric: 65, coreTower: 130, hRes: 3.3, hEmp: 4, hGround: 4.5, hBase: 3.2, mamak: false };
   // תמל/ 3006, section 6.1 and table 5 notes
-  const RULES = { garden: .1, fabricMax: 10, gapFF: 8, gapFT: 10, gapTT: 15, gapTTextraFrom: 25, front: 0.6, roof: 0.7, roofSetback: 3, podium: 2, aslMax: 190, aslCond: 120, frontPub: 0.6, podiumMust: true, balconyAll: false, balconyOut: true, balcony: 2, green: 2, mamak: 4, shared: 200, small: 0.2, unitAvg: 82, storage: 8 };
+  const RULES = { garden: .1, fabricMax: 10, gapFF: 8, gapFT: 10, gapTT: 15, gapTTextraFrom: 25, front: 0.6, roof: 0.7, roofSetback: 3, podium: 2, aslMax: 190, aslCond: 120, frontPub: 0.6, podiumMust: true, balconyAll: false, balconyOut: true, balcony: 2, green: 99, mamak: 4, shared: 200, small: 0.2, unitAvg: 82, storage: 8 };
   // another plan: start again from the values above, then apply that plan's own values (nothing carries over between plans)
   const BASE = { ...RULES }, BASE_A = { ...DEFAULTS };
   function useRules(r, a) { Object.assign(DEFAULTS, BASE_A, a || {}); Object.keys(RULES).forEach(k => delete RULES[k]); Object.assign(RULES, BASE, r || {}); }
@@ -363,7 +363,7 @@
       if (pl.uses.pub <= 700 && pl.uses.res && pub0.length) { // 310 or 540 m2 next to homes: a kindergarten, with a yard of about the same size (assumption)
         const free = minus(pl.envs, ground), want = pl.uses.pub, at = r => { const q = parts(inter(offset(pub0, r), free)).sort((x, y) => area(y) - area(x))[0]; return q || []; };
         let lo = 0, hi = 45; if (area(at(hi)) >= .95 * want) { for (let i = 0; i < 10; i++) { const m = (lo + hi) / 2; area(at(m)) < want ? lo = m : hi = m; } yard = at(hi); }
-        t = `גן ילדים (${fmt(want)} מ"ר) בקומת הקרקע` + (yard ? ` עם חצר צמודה של כ־${fmt(area(yard))} מ"ר` : ', בלי מקום לחצר צמודה בתוך קווי הבניין. התקנון מתיר חצר גם על גג');
+        t = `גן ילדים (${fmt(want)} מ"ר) בקומת הקרקע` + (yard ? ` עם חצר צמודה של כ־${fmt(area(yard))} מ"ר` : ', בלי מקום לחצר צמודה בתוך קווי הבניין' + (RULES.unread ? '' : '. התקנון מתיר חצר גם על גג'));
       }
       notes.push(['info', t]);
     }
@@ -640,12 +640,13 @@
     let c = 0; st.forEach(q => { q.cum = c; c += q.a; }); return { st, sum: c };
   }
 
-  // basements: up to the plot line, except a planted strip along fronts without shops (6.11) and the metro strip (table 5 note 14)
+  // basements: up to the plot line, except the metro strip (table 5 note 14). RULES.green = width of a street strip that MUST stay free
+  // of basement, on plots without an active front. A strip the instructions only prefer ("as far as possible", 3006 6.11) never shrinks it
   function basement(pl, A) {
     if (!pl.below || !pl.belowFloors) return null;
     const plot = [ringArea(pl.plot) < 0 ? pl.plot.slice().reverse() : pl.plot]; let green = [];
     pl.sides.forEach(s => {
-      if (!s.street || s.active) return;
+      if (!s.street || pl.sides.some(q => q.active)) return;
       const a = s.pts[0], b = s.pts[s.pts.length - 1], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; let back = 1e9;
       plot[0].forEach((p, i) => { back = Math.min(back, ptSeg(m, p, plot[0][(i + 1) % plot[0].length])); });
       if (back < RULES.green || back > 30) return;

@@ -138,7 +138,7 @@
     if (t.fabric) say.push(`${t.fabric.reduce((x, y) => x + y, 0)} דירות בבנייה המרקמית`);
     $('#plantext').innerHTML = `<b>קומה ${p.level + 1}: ${say.join(', ')}.</b> ${split}. דירה ממוצעת כ־${Math.round(p.avg)} מ"ר כולל קירות, ${Math.round(p.smallShare * 100)}% דירות קטנות${p.smallShare < Engine.RULES.small ? ' (התקנון דורש לפחות 20%)' : ''}.` + (miss > Math.max(1, .05 * p.homes.length) ? ` כדי להכניס את כל ${fmt(plot.units)} הדירות צריך בקומה הזו עוד ${miss}, ולכן הדירות יצטרכו להיות קטנות יותר.` : ` בקצב הזה נכנסות בערך כל ${fmt(plot.units)} הדירות.`)
       + (p.dark ? `<br><span class="bad">${p.dark} דירות עם פחות מ־6 מ' חזית לאור (באדום בהיר).</span>` : '<br>לכל הדירות לפחות 6 מ\' חזית לאור.') + (p.coreShare > .3 ? `<br><span class="bad">הקומה עמוקה: ${Math.round(p.coreShare * 100)}% מהשטח לא מנוצל לדירות.</span>` : '')
-      + (a.balconies && !a.setback && Engine.flushSides(plot).length ? '<br>לרחוב שבו קו הבניין יושב על קו המגרש אין מרפסות בולטות: התקנון אוסר לחרוג מקו המגרש.' : '');
+      + (a.balconies && !a.setback && !Engine.RULES.unread && Engine.flushSides(plot).length ? '<br>לרחוב שבו קו הבניין יושב על קו המגרש אין מרפסות בולטות: התקנון אוסר לחרוג מקו המגרש.' : '');
   }
   function show(keepCamera) {
     const plot = PLAN_DATA.plots[id], dorms = plot.units && plot.uses.res;
@@ -152,11 +152,11 @@
     $('#uses').innerHTML = `<b>${fmt(R)} מ"ר</b> מעל הקרקע: ` + Object.entries(res.uses).filter(u => u[1]).map(([k, v]) => `<span><i style="background:#${COL[k].toString(16).padStart(6, '0')}"></i>${USE[k]} ${fmt(v)}</span>`).join('');
     base = res.base; $('#vbase').hidden = !base; $('#vbalc').hidden = !res.list.some(a => a.balconies);
     $('#basetext').textContent = !base ? '' : (base.ok ? `מרתפים: ${fmt(base.need)} מ"ר נכנסים ב־${base.floors} קומות מתחת לקרקע (מותר עד ${base.max}).` : `מרתפים: ${fmt(base.need)} מ"ר לא נכנסים ב־${base.max} הקומות המותרות, יש מקום לכ־${fmt(base.cap)}.`)
-      + ` כדי לנצל את כל השטח המרתף צריך לתפוס לפחות ${Math.round(base.minShare * 100)}% מהמגרש.` + (base.metroArea ? ` ברצועת המטרו (כ־${fmt(base.metroArea)} מ"ר מהמגרש) חושבה קומת מרתף אחת בלבד.` : '') + (dorms ? ` מחסנים: עד 8 מ"ר לדירה, כלומר עד ${fmt(8 * plot.units)} מ"ר, במרתף או בקומת הקרקע.` : '');
+      + ` כדי לנצל את כל השטח המרתף צריך לתפוס לפחות ${Math.round(base.minShare * 100)}% מהמגרש.` + (base.metroArea ? ` ברצועת המטרו (כ־${fmt(base.metroArea)} מ"ר מהמגרש) חושבה קומת מרתף אחת בלבד.` : '') + (dorms && !Engine.RULES.unread ? ` מחסנים: עד 8 מ"ר לדירה, כלומר עד ${fmt(8 * plot.units)} מ"ר, במרתף או בקומת הקרקע.` : '');
     $('#basetext').className = base && !base.ok ? 'bad' : '';
     tallest = Math.max(0, ...res.list.filter(a => !a.impossible).map(a => a.height));
     const near = Engine.RULES.aslMax < 1e6 ? limits(plot) : [], top = Math.round(tallest + GROUND_LEVEL[id]);
-    $('#limtext').textContent = Engine.RULES.aslMax >= 1e6 ? (plot.maxH ? `גובה מרבי: ${plot.maxH} מ' מעל הכניסה. החלופה הגבוהה מגיעה לכ־${tallest.toFixed(1)} מ'.` : `החלופה הגבוהה מגיעה לכ־${tallest.toFixed(1)} מ' מעל הכניסה. בתקנון אין הגבלת גובה במטרים.`) : near.length ? 'משטחים אופקיים: הגובה המרבי מעל פני הים. כתום: 120 מ\', מעליו ההיתר מותנה בהפסקת הפעילות בשדה התעופה.' + (near.length > 1 ? ' אדום: 190 מ\', הגובה המרבי בתוכנית.' : '') : `מגבלת הגובה לא מוצגת: החלופה הגבוהה מגיעה לכ־${top} מ' מעל פני הים, רחוק מהסף של 120 מ'.`;
+    $('#limtext').textContent = Engine.RULES.aslMax >= 1e6 ? (plot.maxH ? `גובה מרבי: ${plot.maxH} מ' מעל הכניסה. החלופה הגבוהה מגיעה לכ־${tallest.toFixed(1)} מ'.` : `החלופה הגבוהה מגיעה לכ־${tallest.toFixed(1)} מ' מעל הכניסה. ${Engine.RULES.unread ? 'בטבלה 5 אין הגבלת גובה במטרים, והתקנון לא נבדק.' : 'בתקנון אין הגבלת גובה במטרים.'}`) : near.length ? 'משטחים אופקיים: הגובה המרבי מעל פני הים. כתום: 120 מ\', מעליו ההיתר מותנה בהפסקת הפעילות בשדה התעופה.' + (near.length > 1 ? ' אדום: 190 מ\', הגובה המרבי בתוכנית.' : '') : `מגבלת הגובה לא מוצגת: החלופה הגבוהה מגיעה לכ־${top} מ' מעל פני הים, רחוק מהסף של 120 מ'.`;
     $('#vlim').hidden = !near.length;
     $('#plotnotes').innerHTML = plot.notes.map(n => 'שימו לב: ' + n + '.').concat(res.skipped.map(s => `לא מוצגת חלופה "${s.title}": ${s.why}.`)).join('<br>');
     $('#vmamak').hidden = !dorms || !Engine.RULES.mamak; $('#vmamak').textContent = `ממ"ק במקום ממ"ד (+${fmt(4 * plot.units)} מ"ר)`; $('#vmamak').setAttribute('aria-pressed', !!A.mamak);
