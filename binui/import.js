@@ -35,7 +35,12 @@
     };
     const lines = rows.filter(r => !isTotal(r)), use = lines.length ? lines : rows, extra = rows.filter(r => !use.includes(r));
     let odd = '';
-    use.forEach(r => { const u = useOf(r.shimush, r.yiud), a = up(r); if (a) d.uses[u] = (d.uses[u] || 0) + a; d.below += down(r); d.units += Math.round(num(r.yihud) || num(r.tsfifut) * area / 1000); d.balc += num(r.mirpasot); });
+    // homes are recognised by the rights, not by the land use: a public plot whose row has a number of homes (e.g. affordable housing) is residential,
+    // unless a residential row, or the total row, shows that the number belongs elsewhere
+    const count = r => num(r.yihud) || num(r.tsfifut), hidden = !use.some(r => useOf(r.shimush, r.yiud) === 'res') && !use.some(r => /מלונ|תייר|אכסון/.test(String(r.shimush) + r.yiud));
+    const homes = !hidden ? [] : use.some(count) ? use.filter(r => count(r) && up(r)) : use.length === 1 && extra.some(count) ? use : [];
+    if (homes.length) notes.push('בטבלה 5 יש במגרש יחידות דיור בלי שורה של מגורים, ולכן כל השטח שבשורת היחידות נחשב מגורים');
+    use.forEach(r => { const u = homes.includes(r) ? 'res' : useOf(r.shimush, r.yiud), a = up(r); if (a) d.uses[u] = (d.uses[u] || 0) + a; d.below += down(r); d.units += Math.round(num(r.yihud) || num(r.tsfifut) * area / 1000); d.balc += num(r.mirpasot); });
     if (!Object.keys(d.uses).length && extra.some(up)) extra.slice(0, 1).forEach(r => { d.uses[useOf('', r.yiud)] = up(r); });
     if (!d.below) d.below = Math.max(0, ...extra.map(down)); if (!d.units) d.units = Math.max(0, ...extra.map(r => Math.round(num(r.yihud)))); if (!d.balc) d.balc = Math.max(0, ...extra.map(r => num(r.mirpasot)));
     rows.forEach(r => { const f = floorsOf(r.komMal); if (f.n > d.floors) { d.floors = f.n; odd = f.odd || ''; } d.belowFloors = Math.max(d.belowFloors, floorsOf(r.komMitahat).n); });
@@ -124,6 +129,26 @@
     return { envs, notes: [...new Set(notes)] };
   }
 
+  // the whole plan for the map panel: x right, y down, metres from the top-left corner; lu = the land uses, with the colours the tasrit viewer gave them
+  const KINDCOL = { road: '#CCB266', open: '#BFFF00', pub: '#CC9966', lot: '#FF9F40' }, col = c => /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : undefined;
+  const whole = n => n.replace(/ומתקני$/, 'ומתקנים הנדסיים').replace(/הנדסי$/, 'הנדסיים').replace(/ומוסדו$/, 'ומוסדות ציבור'); // names cut by the shapefile's field length
+  function mapOf(pack) {
+    const P = pack.plots.map(f => ({ n: safe(f.n), k: kind(String(f.name || '')), st: f.st || {}, name: whole(safe(f.st && f.st.name || f.name)) || 'ללא ייעוד', ps: polysOf(f.g).map(norm).filter(p => p.length) })).filter(f => f.ps.length);
+    if (!P.length) return { w: 1, h: 1, x0: 0, y1: 0, map: [], lu: [] };
+    const b = box(P.flatMap(f => f.ps.flatMap(p => p[0]))), r1 = v => Math.round(v * 10) / 10, lu = [], at = {};
+    const map = P.map(f => {
+      if (!(f.name in at)) {
+        const l = { name: f.name, count: 0 }, s = f.st, h = s.hatch, bands = (s.stripes || []).map(col).filter(Boolean);
+        if (bands.length > 1) l.stripes = bands; else if (h && col(h.c)) l.hatch = { a: +h.a || 0, grid: !!h.grid, p: Math.max(2, +h.p || 4), o: (h.o || [0]).map(Number), c: h.c }; else l.f = col(s.f) || (s.f === 'none' ? '#fff' : KINDCOL[f.k]);
+        at[f.name] = lu.push(l) - 1;
+      }
+      lu[at[f.name]].count++;
+      return { n: f.n, k: f.k, l: at[f.name], r: f.ps.flatMap(p => p.map(q => thin(q, .3).map(v => [r1(v[0] - b[0]), r1(b[3] - v[1])]))) };
+    });
+    const order = lu.map((l, i) => i).sort((i, j) => lu[j].count - lu[i].count), pos = []; order.forEach((i, j) => { pos[i] = j; }); map.forEach(m => { m.l = pos[m.l]; });
+    return { w: r1(b[2] - b[0]), h: r1(b[3] - b[1]), x0: Math.round(b[0] * 100) / 100, y1: Math.round(b[3] * 100) / 100, map, lu: order.map(i => lu[i]) };
+  }
+
   function convert(pack) {
     if (!pack || pack.v !== 1) throw Error('pack version');
     const plan = pack.plots.map(f => { const ps = polysOf(f.g).map(norm).filter(p => p.length); return { n: String(f.n == null ? '' : f.n).trim(), name: String(f.name || ''), k: kind(String(f.name || '')), ps, b: box(ps.flatMap(p => p[0])) }; }).filter(f => f.ps.length);
@@ -167,7 +192,7 @@
       const key = safe(id);
       plots[key] = { metro: metro.flatMap(m => E.parts(E.inter(m.map(mv), plot))).filter(q => E.area(q) > 20).map(q => rd(q[0])), id: key, ...r0.d, area: Math.round(E.area(plot)), env_area: Math.round(E.area(ev.envs)), notes: notes.map(safe), origin: O, plot: rd(plot[0]), envs: rings.map(R => rd(R.pts)), sides: S, ctx };
     }
-    return { plan: safe(pack.plan || pack.name), rules: { ...RULES }, plots, skipped };
+    return { plan: safe(pack.plan || pack.name), rules: { ...RULES }, plots, skipped, map: mapOf(pack) };
   }
 
   const NOTES = [
@@ -182,6 +207,6 @@
     'כל קומה נצבעת לפי השימוש העיקרי בה, ולכן חלוקת השימושים מקורבת.',
     'קומה טיפוסית: סכמטית בלבד, 20% דירות קטנות ו־6 מ\' חזית לדירה.'];
   const MISSING = ['מספר המגדלים המותר ומיקומם.', 'מספר הקומות המותר בבנייה מרקמית, מרחקים בין בניינים, דופן רחוב, מסד ונסיגות.', 'איסור מגורים או דירות גן בקומת הקרקע.', 'הערות לטבלה 5, תכסית מרבית, ומגבלת גובה מעל פני הים.', 'שטחי גינון וחלחול, חניה ורמפות.'];
-  const api = { convert, RULES, NOTES, MISSING };
+  const api = { convert, mapOf, RULES, NOTES, MISSING };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BinuiImport = api;
 })(typeof window !== 'undefined' ? window : globalThis);

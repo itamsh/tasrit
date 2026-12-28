@@ -7,7 +7,7 @@
   // Defaults the user may change. Everything the plan itself says is in RULES.
   const DEFAULTS = { depth: 17, depthPub: 24, plateRes: 700, plateEmp: 1500, coreFabric: 65, coreTower: 130, hRes: 3.3, hEmp: 4, hGround: 4.5, hBase: 3.2, mamak: false };
   // תמל/ 3006, section 6.1 and table 5 notes
-  const RULES = { garden: .1, fabricMax: 10, gapFF: 8, gapFT: 10, gapTT: 15, gapTTextraFrom: 25, front: 0.6, roof: 0.7, roofSetback: 3, podium: 2, aslMax: 190, aslCond: 120, frontPub: 0.6, podiumMust: true, balconyAll: false, balconyOut: true, balcony: 2, green: 99, mamak: 4, shared: 200, small: 0.2, unitAvg: 82, storage: 8 };
+  const RULES = { garden: .1, fabricMax: 10, gapFF: 8, gapFT: 10, gapTT: 15, gapTTextraFrom: 25, front: 0.6, roof: 0.7, roofSetback: 3, podium: 2, aslMax: 190, aslCond: 120, frontPub: 0.6, podiumMust: true, balconyAll: false, balconyOut: true, balcony: 2, green: 99, mamak: 4, shared: 200, sharedPlots: [], small: 0.2, unitAvg: 82, storage: 8 };
   // another plan: start again from the values above, then apply that plan's own values (nothing carries over between plans)
   const BASE = { ...RULES }, BASE_A = { ...DEFAULTS };
   function useRules(r, a) { Object.assign(DEFAULTS, BASE_A, a || {}); Object.keys(RULES).forEach(k => delete RULES[k]); Object.assign(RULES, BASE, r || {}); }
@@ -246,7 +246,7 @@
     const move = (f, i) => { // one floor stepped back from side i, or null when it cannot
       const s = pl.sides[i], a = s.pts[0], b = s.pts[s.pts.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), v = [-(b[1] - a[1]) / L * B, (b[0] - a[0]) / L * B], T = strip(s.pts, B), go = ps => ps.map(r => r.map(p => [p[0] + v[0], p[1] + v[1]]));
       if (area(inter(f.ps, T)) < 1) return f.ps;
-      if (f.type === 'tower') { const q = go(f.ps); return area(minus(q, pl.envs)) > 1 ? null : q; }
+      if (f.type === 'tower') { const q = go(f.ps), done = [...sides, i].flatMap(j => strip(pl.sides[j].pts, B - .1)); return area(minus(q, pl.envs)) > 1 || area(inter(q, done)) > 3 ? null : q; }
       return clean(minus(inter(union(minus(f.ps, T), go(inter(f.ps, strip(s.pts, D)))), pl.envs), [...T, ...sides.flatMap(j => strip(pl.sides[j].pts, B))]), 6, 60); // sides already done stay clear
     };
     const gaps = fs => { const p = parts(offset(fs.flatMap(f => f.ps), .03)).map(q => q[0]), t = fs.filter(f => f.type === 'tower').map(f => f.ps[0]); return [minGap(p), minGap(t)]; };
@@ -370,7 +370,7 @@
     }
     const garden = gardenOf(pl, ground, yard);
     if (garden.free < garden.need) notes.push(['warn', `אין מספיק מקום לגינון: פנויים כ־${fmt(garden.free)} מ"ר, ונדרשים לפחות ${fmt(garden.need)} מ"ר (${Math.round(RULES.garden * 100)}% מהמגרש)`]);
-    const shared = /מגורים/.test(pl.landuse) ? RULES.shared * o.buildings : 0; // table 5 note 4
+    const shared = /מגורים/.test(pl.landuse) || RULES.sharedPlots.includes(pl.id) ? RULES.shared * o.buildings : 0; // table 5 note 4
     const emp = (pl.uses.emp || 0) > 0, hf = f => f.level === 0 ? A.hGround : emp && f.level < RULES.podium ? A.hEmp : f.use === 'emp' ? A.hEmp : A.hRes;
     // height per level is common to the whole plot so floors of adjacent parts line up
     const H = []; floors.forEach(f => { H[f.level] = Math.max(H[f.level] || 0, hf(f)); });

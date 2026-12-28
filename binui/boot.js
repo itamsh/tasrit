@@ -9,7 +9,11 @@ var BINUI = (function () {
     s.onerror = () => { $('#lead').textContent = 'העמוד לא נטען במלואו. כדאי לרענן.'; };
     document.body.append(s);
   }); };
-  const stop = (lead, facts) => { $('#lead').textContent = lead; $('#facts').textContent = facts; ['.bar', '#cards', '#typ', '.low', '#first'].forEach(s => { $(s).hidden = true; }); };
+  const stop = (lead, facts) => { $('#lead').textContent = lead; $('#facts').textContent = facts; $('#app').className = 'stop'; };
+  const title = (plan, more) => { document.title = 'הדמיית בינוי · ' + plan; $('#ttl').innerHTML = plan + ' <span>' + more + '</span>'; $('#ttl').title = 'הדמיית בינוי, גרסה ' + BINUI_VERSION; };
+  const ex = $('#ex'), add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; ex.append(o); };
+  add('', 'תוכניות לדוגמה'); keys.forEach(k => add(k, BINUI_PLANS[k].plan + ' · ' + BINUI_PLANS[k].place));
+  ex.onchange = () => { if (ex.value) location.href = '?plan=' + ex.value; };
   const load = q.get('load');
   if (load) {
     const api = { plan: load, plot: q.get('plot'), onPlot(id) { try { history.replaceState(null, '', '?load=' + encodeURIComponent(load) + '&plot=' + encodeURIComponent(id)); } catch (e) { /* embedded */ } } };
@@ -17,14 +21,13 @@ var BINUI = (function () {
     const gone = () => stop('התוכנית לא שמורה בדפדפן הזה', 'פותחים אותה בתצוגת התשריטים, עם טבלה 5, ולוחצים על "הדמיית בינוי".');
     const start = pack => run(['lib/clipper.js', 'lib/three.js', 'engine.js', 'import.js'], () => {
       let d; try { d = BinuiImport.convert(pack); } catch (e) { console.error(e); return stop('לא הצלחנו לקרוא את התוכנית', 'אפשר לנסות לטעון אותה מחדש בתצוגת התשריטים.'); }
-      const li = x => x.map(t => '<li>' + t + '</li>').join(''), by = {}; d.skipped.forEach(s => { (by[s.why] = by[s.why] || []).push(s.n); });
-      const out = Object.keys(by).map(w => 'לא מוצגים: ' + by[w].join(', ') + '. הסיבה: ' + w + '.');
+      const by = {}; d.skipped.forEach(s => { (by[s.why] = by[s.why] || []).push(s.n); });
+      const out = Object.keys(by).map(w => 'לא נבדקו: ' + by[w].join(', ') + ' (' + w + ').');
       const name = String(pack.name || '').replace(/[<>&]/g, ' ');
-      document.title = 'הדמיית בינוי · ' + d.plan; $('#ttl').innerHTML = 'הדמיית בינוי · ' + d.plan + ' <small>' + name + ' · גרסה ' + BINUI_VERSION + '</small>';
+      title(d.plan, name);
       if (!Object.keys(d.plots).length) return stop('אין בתוכנית תאי שטח שאפשר להציג', out.join(' ') || 'לא נמצאו בטבלה 5 זכויות בנייה מעל הקרקע שמתאימות לתשריט.');
-      $('#unread').hidden = false; $('#first').open = true; $('#src').textContent = 'טבלה 5 והתשריט נקראו מהתוכנית שנטענה. כל השאר הוא הנחה, כי התקנון לא נקרא:';
-      $('#notes').innerHTML = li(BinuiImport.NOTES); $('#missing').innerHTML = li(BinuiImport.MISSING.concat(out));
-      window.PLAN_DATA = d; window.GROUND_LEVEL = {}; window.ANNEX = {}; run(['app.js']);
+      window.PLAN_INFO = { read: false, plan: d.plan, notes: BinuiImport.NOTES, missing: BinuiImport.MISSING, skipped: out };
+      window.PLAN_DATA = d; window.PLAN_MAP = d.map; window.GROUND_LEVEL = {}; window.ANNEX = {}; run(['app.js']);
     });
     try {
       const o = indexedDB.open('binui_plans', 1); o.onupgradeneeded = () => o.result.createObjectStore('plans', { keyPath: 'key' }); o.onerror = gone;
@@ -39,10 +42,6 @@ var BINUI = (function () {
   // accepts "2070" and also a full number such as "תמל/ 2070"; any other plan is reported, never replaced silently
   const asked = (q.get('plan') || '').trim(), norm = s => s.replace(/[\s"'״׳]/g, '');
   const key = asked ? keys.find(k => k === asked || norm(BINUI_PLANS[k].plan) === norm(asked)) : keys[0];
-  keys.forEach(k => {
-    const a = document.createElement('a'); a.href = '?plan=' + k; a.textContent = BINUI_PLANS[k].plan + ' · ' + BINUI_PLANS[k].place;
-    if (k === key) a.setAttribute('aria-current', 'page'); $('#plans').append(a);
-  });
   const api = {
     plan: key, plot: q.get('plot'),
     onPlot(id) { try { history.replaceState(null, '', '?plan=' + key + '&plot=' + encodeURIComponent(id)); } catch (e) { /* embedded or opened from disk */ } }
@@ -52,9 +51,8 @@ var BINUI = (function () {
     return api;
   }
   const c = BINUI_PLANS[key];
-  document.title = 'הדמיית בינוי · ' + c.plan; $('#ttl').innerHTML = 'הדמיית בינוי · ' + c.plan + ' <small>' + c.place + ' · גרסה ' + BINUI_VERSION + '</small>';
-  $('#notes').innerHTML = c.notes;
-  $('#missing').innerHTML = (c.missing.length ? c.missing : ['הרשימה המלאה של ההנחות ומה שלא נבדק מופיעה בתחתית העמוד.']).map(t => '<li>' + t + '</li>').join('');
+  title(c.plan, c.place);
+  window.PLAN_INFO = { read: true, plan: c.plan, notes: c.notes, missing: c.missing, skipped: [] };
   run(['lib/clipper.js', 'lib/three.js', 'engine.js', 'data/' + key + '.js', 'app.js']);
   return api;
 })();
