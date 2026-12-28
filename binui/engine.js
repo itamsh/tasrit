@@ -482,6 +482,26 @@
     }
     return last;
   }
+  // Parallel buildings inside the building lines, whatever the plot's shape (2050/315: a deep L-shaped school plot with a short street side).
+  // Tried only when no other layout without towers holds the rights: the fewest buildings that do, otherwise the ones that hold most.
+  function rowsOption(pl, A) {
+    const cap = Math.min(pl.floors, RULES.fabricMax), R = sum(pl.uses), D = depthOf(pl, A), g = RULES.gapFF, seen = new Set(); let best = null;
+    pl.sides.forEach(s => {
+      const a = s.pts[0], b = s.pts[s.pts.length - 1], t0 = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      [t0, t0 + Math.PI / 2].forEach(t => {
+        const key = Math.round((t * 180 / Math.PI + 360) % 180) % 180; if (seen.has(key)) return; seen.add(key);
+        const u = [Math.cos(t), Math.sin(t)], P = pl.envs.flat().map(p => p[0] * u[0] + p[1] * u[1]), Q = pl.envs.flat().map(p => p[1] * u[0] - p[0] * u[1]), lo = Math.min(...P), hi = Math.max(...P), q0 = Math.min(...Q) - 5, q1 = Math.max(...Q) + 5;
+        const at = (x, y) => [x * u[0] - y * u[1], x * u[1] + y * u[0]], L = hi - lo, kMax = Math.floor((L + g) / (D + g) + 1e-6);
+        for (let k = 2; k <= kMax; k++) for (const [from, step] of [[lo, (L - D) / (k - 1)], [lo, D + g], [hi - k * D - (k - 1) * g, D + g]]) {
+          const bars = []; for (let i = 0; i < k; i++) { const x = from + i * step; bars.push([at(x, q0), at(x + D, q0), at(x + D, q1), at(x, q1)]); }
+          const fp = clean(inter(bars, pl.envs), 12, 300), n = parts(fp); if (n.length < 2 || minGap(n.map(q => q[0])) < g - .05) continue;
+          const c = capOf(cap, area(fp), area(roofOf(pl, fp))), ok = c >= R; // ties: the smaller footprint
+          if (!best || (ok !== best.ok ? ok : ok ? n.length - best.n || area(fp) - best.a : best.c - c) < 0 || (ok && !best.ok)) best = { ok, c, n: n.length, a: area(fp), fp };
+        }
+      });
+    });
+    return best && { name: 'rows', fp: best.fp, sub: `${best.n} בניינים מקבילים` };
+  }
   function separateAlt(pl, A) { // free-standing towers and fabric buildings, like most planners draw large plots
     const R = sum(pl.uses), N = pl.floors, plate = (pl.uses.emp || 0) > R / 2 ? A.plateEmp : A.plateRes, D = depthOf(pl, A), all = fabricOptions(pl, A), opts = all.length > 1 ? all.filter(o => o.name !== 'bar') : all;
     let best = null;
@@ -672,7 +692,9 @@
       const holds = o => capOf(cap, area(o.fp), area(roofOf(pl, o.fp))) >= R, want = sp ? 2 : 3;
       let i = opts.findIndex(holds); if (i < 0) i = opts.length; // the lightest shapes that hold the rights
       const from = Math.max(0, Math.min(i, opts.length - want));
-      const list = opts.slice(from, from + want).concat(sp ? [sp] : [], co ? [co] : []).map(o => fabricAlt(pl, A, o, o.name, T[o.name]));
+      let pick = opts.slice(from, from + want).concat(sp ? [sp] : [], co ? [co] : []); T.rows = 'מבנים מקבילים';
+      if (!pick.some(holds)) { const rows = rowsOption(pl, A); if (rows) pick = pick.slice(pick.length > 3 ? 1 : 0).concat(rows); }
+      const list = pick.map(o => fabricAlt(pl, A, o, o.name, T[o.name]));
       return done(false, list);
     }
     const fit = opts.find(o => capOf(cap, area(o.fp), area(roofOf(pl, o.fp))) >= R) || opts[opts.length - 1];
