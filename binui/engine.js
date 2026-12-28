@@ -484,7 +484,7 @@
     return last;
   }
   // Parallel buildings inside the building lines, whatever the plot's shape (2050/315: a deep L-shaped school plot with a short street side).
-  // Tried only when no other layout without towers holds the rights with some reserve: buildings of up to 60 m if they do, then the fewest; otherwise the ones that hold most.
+  // Tried when no other layout without towers holds the rights with some reserve, or when none of several buildings holds them: buildings of up to 60 m if they do, then the fewest; otherwise the ones that hold most.
   function rowsOption(pl, A) {
     const cap = Math.min(pl.floors, RULES.fabricMax), R = sum(pl.uses), D = depthOf(pl, A), g = RULES.gapFF, seen = new Set(); let best = null;
     pl.sides.forEach(s => {
@@ -706,8 +706,15 @@
         const more = [rowsOption(pl, A)].filter(o => o && !pick.some(q => area(minus(o.fp, q.fp)) + area(minus(q.fp, o.fp)) < .05 * area(o.fp))); pick = pick.concat(more);
         while (pick.length > 4) pick.splice(pick.indexOf(pick.reduce((m, o) => holding(o) < holding(m) ? o : m)), 1);
       }
+      // several buildings are always tried: if no such layout holds the rights, rows in any direction are added when they do, and otherwise the page says why there are none
+      const many = o => parts(o.fp).length > 1, none = [];
+      if (!pick.some(o => many(o) && holding(o) >= R)) {
+        const o = pick.some(q => q.name === 'rows') ? null : rowsOption(pl, A);
+        if (o && holding(o) >= R) { if (pick.length > 3) pick.splice(pick.findIndex(many), 1); pick.push(o); }
+        else if (!pick.some(many)) none.push({ title: 'כמה מבנים', impossible: o ? `הזכויות לא נכנסות כשמחלקים אותן לכמה מבנים במרחק ${RULES.gapFF} מ' זה מזה` : `אין בין קווי הבניין מקום לשני מבנים בעומק ${depthOf(pl, A)} מ' ובמרחק ${RULES.gapFF} מ' זה מזה` });
+      }
       const list = pick.map(o => fabricAlt(pl, A, o, o.name, T[o.name]));
-      return done(false, list);
+      return done(false, list.concat(none));
     }
     const fit = opts.find(o => capOf(cap, area(o.fp), area(roofOf(pl, o.fp))) >= R) || opts[opts.length - 1];
     return done(true, [fabricAlt(pl, A, fit, 'fabric', 'מרקמי'), grow(towersAlt, pl, A), grow(mixedAlt, pl, A), grow(separateAlt, pl, A)]);
