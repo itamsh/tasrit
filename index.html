@@ -1153,9 +1153,37 @@ body.theme-light .guide-check-formula{color:#2a5a80}
 body.theme-light .guide-check-val{color:#1a3060}
 body.theme-light .guide-check-stated{color:#1a2535}
 body.theme-light .guide-sec-lbl{color:#1a3560;border-bottom-color:#dde5ef}
+/* פתיחה מקישור */
+#link-ov{position:fixed;inset:0;z-index:5000;background:#1a2230;color:#eee;place-content:center;justify-items:center;text-align:center;padding:20px}
+#link-ov h2{font-size:22px;margin:0 0 10px}
+#link-ov p{max-width:520px;margin:0 auto 16px;color:#b8c7d8;font-size:15px;line-height:1.5;white-space:pre-line}
+#link-ov .lk-pr{width:min(420px,80vw);height:8px;margin:auto;border-radius:4px;background:#2c3e55;overflow:hidden}
+#link-bar{height:100%;width:4%;background:#5fb4f0;transition:width .4s}
+#link-ov .lk-act{display:none;gap:8px;justify-content:center;flex-wrap:wrap}
+#link-ov.fail .lk-act{display:flex}#link-ov.fail .lk-pr{display:none}
+#link-ov button{min-height:40px;padding:8px 16px;border:0;border-radius:6px;background:#2c3e55;color:#dde;font:inherit;font-size:14px;cursor:pointer}
+#link-ov button.on{background:#1a6fb0;color:#fff}
+body.theme-light #link-ov{background:#f4f7fb;color:#1a3560}
+body.theme-light #link-ov p{color:#4a5c70}
+body.theme-light #link-ov .lk-pr{background:#d5dfea}
+body.theme-light #link-ov button:not(.on){background:#dde5ef;color:#1a3560}
 </style>
 </head>
 <body>
+
+<!-- ===== פתיחה מקישור (?plan=) ===== -->
+<div id="link-ov" style="display:none" role="status" aria-live="polite">
+  <div class="lk">
+    <h2 id="link-ttl"></h2>
+    <p id="link-step"></p>
+    <div class="lk-pr"><div id="link-bar"></div></div>
+    <div class="lk-act">
+      <button class="on" onclick="_linkLoad()">ניסיון נוסף</button>
+      <button id="link-atlas" onclick="_backToAtlas()">חזרה לאטלס</button>
+      <button onclick="_linkClose()">לעמוד הטעינה</button>
+    </div>
+  </div>
+</div>
 
 <!-- ===== UPLOAD PAGE ===== -->
 <div id="upload-page" ondrop="onPageDrop(event)" ondragover="onPageDragOver(event)" ondragleave="onPageDragLeave(event)">
@@ -1297,6 +1325,7 @@ body.theme-light .guide-sec-lbl{color:#1a3560;border-bottom-color:#dde5ef}
   <div id="toolbar">
     <!-- ▸ שורה 1: איפה אני — חזרה, שם התוכנית + מסמכים, פרויקטים, ערכת צבעים -->
     <div class="tb-row tb-top">
+      <button class="tb-btn" id="btn-atlas" style="display:none;background:#1a6fb0;color:#fff" onclick="_backToAtlas()" title="חזרה למפה של אטלס התכנון. מה שהזנתם נשמר">⇨ לאטלס התכנון</button>
       <button class="tb-btn" id="btn-back" onclick="backToUpload()" title="חזרה לעמוד הטעינה — טעינת תוכנית אחרת">⇨ לעמוד הטעינה</button>
       <div id="plan-head">
         <div class="ph-row"><h1 id="plan-title">תצוגת תשריט</h1>
@@ -3650,7 +3679,7 @@ function _pnKey(ev){
   rows.forEach((r,i)=>r.classList.toggle('on',i===_pnSel)); if(rows[_pnSel]) rows[_pnSel].scrollIntoView({block:'nearest'});
 }
 
-async function launchFromPlanNumber(){
+async function launchFromPlanNumber(onFail){ // onFail — כשהטעינה הופעלה מקישור (_openFromLink): הודעה בעמוד במקום חלון קופץ
   const inp=document.getElementById('plannum-input');
   const num=(inp&&inp.value||'').trim();
   if(!num){ alert('הזן מספר תוכנית (למשל: 410-1186295)'); return; }
@@ -3658,7 +3687,7 @@ async function launchFromPlanNumber(){
   const old=btn?btn.textContent:'';
   if(btn){ btn.disabled=true; btn.textContent='טוען…'; }
   let _step='';
-  _xplanProgress=s=>{ if(!btn) return; if(/^שכבה/.test(s)) _step=s; btn.textContent='טוען… '+(/^שכבה/.test(s)?s:_step+' · '+s); };
+  _xplanProgress=s=>{ if(!btn) return; if(/^שכבה/.test(s)) _step=s; btn.textContent='טוען… '+(/^שכבה/.test(s)?s:_step+' · '+s); _linkStep(s); };
   try{
     await _projStashCurrent();   // הנתונים של התוכנית הקודמת נשמרים בפרויקטים
     await _projStashWorkingSlot(); // (גם אם נשארה ממושב קודם, לפני ריענון)
@@ -3678,11 +3707,53 @@ async function launchFromPlanNumber(){
       if(saved) _mavatCheckDocs(['t5','takanon','prog','binui']); // מסמכים ששוחזרו מהפרויקט — יש באתר גרסה חדשה יותר?
     }
   }catch(e){
-    alert(e.message||'שגיאה בטעינת התוכנית');
+    if(onFail) onFail(e); else alert(e.message||'שגיאה בטעינת התוכנית');
   }finally{
     _xplanProgress=null;
     if(btn){ btn.disabled=false; btn.textContent=old; }
   }
+}
+
+// ── פתיחה מקישור: ?plan=<מספר תוכנית>&from=atlas ──
+// ממלא את שדה "טעינה מהירה" ומפעיל את הטעינה הקיימת (כולל המסמכים דרך התוסף). אין כאן טעינה נפרדת.
+const _ATLAS_URL='https://planatlas.org.il/', _FROM_KEY='tasrit_from';
+let _linkNum='';
+function _linkStep(s){ const e=document.getElementById('link-step'); if(!e||!_linkNum) return;
+  const m=/שכבה (\d+) מתוך (\d+)/.exec(s); if(m) document.getElementById('link-bar').style.width=Math.round(100*(m[1]-0.5)/m[2])+'%';
+  e.textContent=m?'טוען את התשריט, '+s:s; }
+function _linkShow(mode,msg){ // 'load' | 'fail' | '' (סגור)
+  const ov=document.getElementById('link-ov'); if(!ov) return;
+  ov.style.display=mode?'grid':'none'; if(!mode) return;
+  ov.classList.toggle('fail',mode==='fail');
+  document.getElementById('link-ttl').textContent=mode==='fail'?'התשריט של '+_linkNum+' לא נטען':'פותח את '+_linkNum;
+  document.getElementById('link-step').textContent=msg||'';
+  document.getElementById('link-bar').style.width='4%';
+  document.getElementById('link-atlas').style.display=_fromAtlas()?'':'none';
+}
+function _linkClean(){ try{ history.replaceState(null,'',location.pathname); }catch(e){} } // ריענון לא טוען שוב מהקישור
+function _linkClose(){ _linkShow(''); _linkNum=''; _linkClean(); }
+async function _linkLoad(){
+  let err=null; document.getElementById('plannum-input').value=_linkNum;
+  _linkShow('load','מתחבר לשרת מינהל התכנון');
+  await launchFromPlanNumber(e=>{ err=e; });
+  if(err) _linkShow('fail',err.message||'שגיאה בטעינת התוכנית'); else _linkClose();
+}
+async function _openFromLink(){
+  const q=new URLSearchParams(location.search), num=(q.get('plan')||'').trim();
+  if(q.get('from')==='atlas'){ try{ sessionStorage.setItem(_FROM_KEY,'atlas'); }catch(e){} }
+  document.getElementById('btn-atlas').style.display=_fromAtlas()?'':'none';
+  if(!num) return;
+  if(num.length>80||/[<>&"\\]/.test(num)){ _linkClean(); return; }
+  _linkNum=num; _linkShow('load','מתחבר לשרת מינהל התכנון');
+  try{ await _projBoot; }catch(e){} // קודם מסתיים שחזור העמוד — שלא יכניס קבצים של תוכנית קודמת באמצע הטעינה
+  await _linkLoad();
+}
+function _fromAtlas(){ try{ return sessionStorage.getItem(_FROM_KEY)==='atlas'; }catch(e){ return false; } }
+// האטלס נשאר פתוח בלשונית הקודמת: שומרים, סוגרים את הלשונית הזו, ואם הדפדפן לא מרשה — עוברים לאטלס כאן
+async function _backToAtlas(){
+  try{ await _projSaveInputs(); }catch(e){}
+  let url=_ATLAS_URL; try{ const u=new URL(document.referrer); if(/^(localhost|127\.0\.0\.1)$/.test(u.hostname)) url=u.origin+'/'; }catch(e){}
+  window.close(); setTimeout(()=>{ location.href=url; },400);
 }
 
 // ============================================================
@@ -14846,8 +14917,20 @@ let _projLastHash='';
 // Road networks are now stored per-project; drop the shared key for good.
 try{localStorage.removeItem('tasrit_road_net');}catch(e){}
 
-function _projActiveId(){try{return localStorage.getItem(_PROJ_ACTIVE_KEY)||null}catch(e){return null}}
-function _projSetActive(id){try{id?localStorage.setItem(_PROJ_ACTIVE_KEY,id):localStorage.removeItem(_PROJ_ACTIVE_KEY)}catch(e){}}
+// הפרויקט הפעיל שייך ללשונית הזו בלבד. עד 29/12/2026 הוא נקרא מ-localStorage, שמשותף לכל הלשוניות, ולכן
+// הזנה בלשונית של תוכנית אחת נשמרה בפרויקט של תוכנית שנפתחה בלשונית אחרת. האחסון משמש רק ל"התוכנית האחרונה שנפתחה".
+const _PROJ_TAB=Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8);
+let _projTabActive=null;
+function _projActiveId(){ return _projTabActive; }
+function _projSetActive(id){
+  const prev=_projTabActive; _projTabActive=id||null;
+  try{ id?sessionStorage.setItem(_PROJ_ACTIVE_KEY,id):sessionStorage.removeItem(_PROJ_ACTIVE_KEY); }catch(e){}
+  try{ if(id) localStorage.setItem(_PROJ_ACTIVE_KEY,id); else if(prev&&localStorage.getItem(_PROJ_ACTIVE_KEY)===prev) localStorage.removeItem(_PROJ_ACTIVE_KEY); }catch(e){}
+}
+function _projLastId(){ // אחרי ריענון: מה שהיה פתוח בלשונית הזו, ואם אין — האחרון שנפתח בכלל
+  try{ const v=sessionStorage.getItem(_PROJ_ACTIVE_KEY); if(v) return v; }catch(e){}
+  try{ return localStorage.getItem(_PROJ_ACTIVE_KEY)||null; }catch(e){ return null; }
+}
 
 // Reset ALL user-input state to defaults so a new/loaded plan starts clean —
 // prevents road nets / TAMA / program entries from a previous plan leaking in.
@@ -15014,7 +15097,17 @@ async function _projCreateFromCurrent(name){
 }
 async function _projSaveInputs(){
   const id=_projActiveId(); if(!id||_projLoading) return;
-  const obj=await _projGet(id); if(!obj) return;
+  let obj=await _projGet(id);
+  if(_projActiveId()!==id) return; // בינתיים עברו לתוכנית אחרת
+  if(id===_PROJ_WORKING&&(!obj||obj.owner!==_PROJ_TAB)){
+    // משבצת העבודה אחת לכל הדפדפן, ולשונית אחרת כבר תפסה אותה — שומרים כפרויקט בשם התוכנית הזו, ולא דורסים את האחרת
+    if(!_projHasUserInputs()) return;
+    obj=await _projFindSaved();
+    if(_projActiveId()!==id) return;
+    if(!obj){ await _projCreateFromCurrent(_projDefaultName()); _projRenderList(); return; }
+    _projSetActive(obj.id); _projRenderList();
+  }
+  if(!obj) return;
   obj.inputs=_projCollectInputs();
   obj.progData=state.progData||obj.progData||null;
   obj.name=obj.name||_projDefaultName(); obj.planNumber=obj.planNumber||_projPlanNumber();
@@ -15049,6 +15142,7 @@ async function loadProjectById(id){
     _projApplyInputs(obj.inputs);
     const pb=document.getElementById('btn-prog');
     if(state.progData&&pb){pb.style.background='';pb.style.borderColor='#44aa77';}
+    if(id===_PROJ_WORKING){ obj.owner=_PROJ_TAB; await _projPut(obj); } // משבצת העבודה עוברת ללשונית הזו
     _projSetActive(id); _projLastHash='';
     if(obj.xplanNumber) setTimeout(()=>_mavatCheckDocs(['t5','takanon','prog','binui']),1500); // גרסה חדשה באתר למסמכים השמורים?
   }catch(e){alert('שגיאה בטעינת הפרויקט:\n'+e.message);console.error(e);}
@@ -15077,7 +15171,7 @@ async function _projAfterLaunch(){
   }
   // Otherwise: an unsaved working plan. Store it in the single hidden working slot.
   // It does NOT appear in the projects list until the user saves it with a name.
-  const obj={ id:_PROJ_WORKING, name:'(עבודה לא שמורה)', unnamed:true,
+  const obj={ id:_PROJ_WORKING, owner:_PROJ_TAB, name:'(עבודה לא שמורה)', unnamed:true,
     planNumber:_projPlanNumber(), xplanNumber:state.planNumber||null,
     createdAt:Date.now(), updatedAt:Date.now(),
     files:await _projCollectFiles(), inputs:_projCollectInputs(), progData:state.progData||null };
@@ -15284,8 +15378,8 @@ setInterval(async()=>{
 // Auto-restore on page load: prefer active project, else legacy 'last'
 // ============================================================
 // ריענון = נשארים בעמוד הראשי. לא עוברים אוטומטית למפה — מוצג רק חיווי "התוכנית האחרונה" עם כפתור לפתיחה.
-(async()=>{
-  const activeId=_projActiveId();
+const _projBoot=(async()=>{
+  const activeId=_projLastId();
   if(activeId){
     const obj=await _projGet(activeId);
     if(obj&&((obj.files&&obj.files.shp)||obj.xplanNumber)){
@@ -15346,6 +15440,6 @@ function toggleTheme(){
 <!-- קורא הפרוגרמה (פרוגרמה/ROADMAP_program_reader.md) — קובץ נפרד -->
 <script src="prog_reader.js"></script>
 <script src="binui/plans.js"></script>
-<script>_binuiHome();</script>
+<script>_binuiHome();_openFromLink();</script>
 </body>
 </html>
