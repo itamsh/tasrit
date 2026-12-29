@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- Defense-in-depth: the app relies on inline handlers/styles, so 'unsafe-inline'
      stays; the real value here is locking connect-src (exfiltration) + object-src. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval' https: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'self' https://ags.iplan.gov.il https://services.arcgisonline.com http://127.0.0.1:5001 http://localhost:5001; object-src 'none'; base-uri 'self';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval' https: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'self' https://ags.iplan.gov.il https://www.over.org.il https://services.arcgisonline.com http://127.0.0.1:5001 http://localhost:5001; object-src 'none'; base-uri 'self';">
 <title>ממשק ניתוח תוכניות | מבא"ת</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -1373,7 +1373,7 @@ body.theme-light #link-ov button:not(.on){background:#dde5ef;color:#1a3560}
             </div>
             <span class="gas-lbl" id="gas-lbl">0°</span>
           </div>
-          <button class="tb-btn tb-mi tb-chk" id="btn-cadastre" onclick="toggleCadastre()" title="הצג/הסתר גושים וחלקות (המרכז למיפוי ישראל, דרך GovMap)">גושים וחלקות</button>
+          <button class="tb-btn tb-mi tb-chk" id="btn-cadastre" onclick="toggleCadastre()" title="הצג/הסתר גושים וחלקות (המרכז למיפוי ישראל, דרך over.org.il)">גושים וחלקות</button>
           <div class="tb-msep"></div>
           <button class="tb-btn tb-mi" id="btn-basemap" onclick="_tbLayersClose();_bmTogglePanel()" title="מפת רקע גאוגרפית (תצלום אוויר / רחובות)">🌍 מפת רקע…</button>
           <button class="tb-btn tb-mi" id="btn-overlay" onclick="_tbLayersClose();_ovTogglePanel()" title="הצגת תוכניות נוספות (לפי מספר) כשכבת רקע להשוואה">🗂 תוכניות נוספות…</button>
@@ -1986,7 +1986,7 @@ body.theme-light #link-ov button:not(.on){background:#dde5ef;color:#1a3560}
 // ── App version — bump on EVERY deploy (date + that day's deploy number), so the
 //    user and Claude can confirm they're looking at the same build. Shown in the
 //    map toolbar and the loading-page footer.
-const APP_VERSION='2026.12.29-4';
+const APP_VERSION='2026.12.30-1';
 // Version of the road-network DETECTION ALGORITHM only — bump when _rnDetect's
 // output changes, so a network saved from an older run is flagged as stale
 // (networks are saved per project and are NOT re-detected on load).
@@ -3836,6 +3836,15 @@ const MAVAT_DOC_LABEL={t5:'טבלה 5',takanon:'תקנון',prog:'נספח פר�
 // הבעיה שזה פותר (04/10/2026, תמ"ל 1085): פרויקט שמור החזיק נספח ישן, ומשיכה רצה רק למסמכים חסרים — הנספח החדש (מופקדים 14/09/2026) לא הגיע.
 function _bridgeAtLeast(v){ const a=String(_bridgeVersion()||'0').split('.').map(Number), b=v.split('.').map(Number);
   for(let i=0;i<3;i++){ if((a[i]||0)!==(b[i]||0)) return (a[i]||0)>(b[i]||0); } return true; }
+// הגרסה באתר חדשה מזו שנשמרה? לפי התאריך. באותו תאריך: רק אם השלב השתנה (למשל מופקדים למאושרים).
+// בטבלה 5 אין שלב, ושם המדור נכתב באתר "דיגיטלים" ובתוסף "דיגיטליים", ולכן משווים רק תאריך (29/12/2026: הודעת שווא על אותו קובץ)
+function _mavatIsNewer(k,have,site){
+  if(!have.date) return true;
+  const n=d=>{ const m=/(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(d||''); return m?+m[3]*1e4+ +m[2]*100+ +m[1]:null; }, a=n(have.date), b=n(site.date);
+  if(a&&b?a!==b:have.date!==site.date) return a&&b?b>a:true;
+  const t=v=>String(v||'').replace(/יי/g,'י').replace(/[\s"'״׳]+/g,'');
+  return k!=='t5'&&!!have.set&&t(have.set)!==t(site.set);
+}
 async function _mavatCheckDocs(kinds){
   if(!_bridgeVersion()||!_bridgeAtLeast('0.3.6')) return; // גרסה ישנה הייתה מורידה הכל במקום לבדוק
   kinds=(kinds||[]).filter(k=>k==='t5'?!!state.table5:!!(state.files[k]&&state.files[k].length)||(k==='takanon'&&state.files.word&&state.files.word.length));
@@ -3853,7 +3862,7 @@ async function _mavatCheckDocs(kinds){
   const md=state.mavatDocs||{}, newer=[], rows=[];
   for(const k of kinds){ const c=d.check[k]; if(!c||!c.date) continue;
     const have=md[k]||{};
-    const differs=!have.date||have.date!==c.date||(have.set&&have.set!==c.set);
+    const differs=_mavatIsNewer(k,have,c);
     if(have.manual) continue; // נטען ידנית — החלטה של המשתמש, לא מציעים להחליף
     if(k==='t5'&&!have.date) continue; // טבלה 5 שנגררה ידנית — אין לנו תאריך להשוות; לא מטרידים
     if(differs){ newer.push(k); rows.push(`<b>${esc(MAVAT_DOC_LABEL[k])}</b>: באתר — ${esc(c.set)} ${esc(c.date)} · אצלך — ${have.date?esc((have.set||'')+' '+have.date):'קובץ שנטען ידנית / גרסה לא ידועה'}`); } }
@@ -5030,47 +5039,141 @@ function _bmSyncUI(){
   const btn=document.getElementById('btn-basemap'); if(btn) btn.classList.toggle('active',state.basemap!=='off');
   const cr=document.getElementById('map-credit');
   if(cr) cr.textContent='נוצר על ידי איתמר שחר · מקור נתונים: מינהל התכנון (iplan)'+(state.basemap!=='off'?' · מפת רקע © Esri':'')
-    +(_cad.on?' · גושים וחלקות © המרכז למיפוי ישראל':'');
+    +(_cad.on?' · גושים וחלקות © המרכז למיפוי ישראל (data.gov.il, דרך over.org.il)':'');
 }
 
 // ============================================================
-// CADASTRE — גושים וחלקות. Official Survey of Israel layers from the GovMap
-// open-data WMS (the same source the iplan "קווים כחולים" site uses):
-// Parcels_ITM + SUB_GUSH_ALL_ITM, served in ITM with numbers/labels already
-// drawn. Same mechanism as the basemap: one transparent image per settled
-// view, positioned by its own ITM box so it stays aligned while panning.
+// CADASTRE — גושים וחלקות. GovMap blocks this site, so the layers are the
+// Survey of Israel ones published on data.gov.il, as served by over.org.il
+// ("גרסאות לעם"), the same source the planning atlas uses. They come as WGS84
+// polygons for a lng/lat box, so they are converted to ITM and drawn here.
 // ============================================================
-const CADASTRE_WMS='https://open.govmap.gov.il/geoserver/opendata/ows';
-let _cad={on:false,img:null,box:null,key:'',timer:null,req:0};
+const CADASTRE_API='https://www.over.org.il/api/tables';
+const CAD_LAYERS={ // span = the widest view (metres) the layer is asked for; limit = the server's row cap we ask for
+  gush:   {table:'append_subgushallshape_aa29e909',columns:'GUSH_NUM',span:20000,limit:2000,color:'#7b2cbf',width:2.4,labelMpp:12,label:p=>p.GUSH_NUM!=null?'גוש '+p.GUSH_NUM:''},
+  parcel: {table:'append_shape_ff3176b1',columns:'GUSH_NUM,PARCEL',span:4000,limit:5000,color:'#e8590c',width:1,labelMpp:1.3,label:p=>p.PARCEL!=null?String(p.PARCEL):''}};
+
+// ITM (EPSG:2039) <-> WGS84: transverse Mercator on GRS80 (Krüger series) and the 7-parameter datum shift
+const _ITM=(()=>{
+  const a=6378137, f=1/298.257222101, k0=1.0000067, D=Math.PI/180, lon0=35.20451694444444*D, lat0=31.73439361111111*D, FE=219529.584, FN=626907.39;
+  const n=f/(2-f), A=a/(1+n)*(1+n*n/4+n**4/64), e2=f*(2-f), e=Math.sqrt(e2);
+  const al=[n/2-2*n*n/3+5*n**3/16, 13*n*n/48-3*n**3/5, 61*n**3/240], be=[n/2-2*n*n/3+37*n**3/96, n*n/48+n**3/15, 17*n**3/480], de=[2*n-2*n*n/3-2*n**3, 7*n*n/3-8*n**3/5, 56*n**3/15];
+  const conf=p=>Math.atan(Math.sinh(Math.asinh(Math.tan(p))-e*Math.atanh(e*Math.sin(p))));
+  const chi0=conf(lat0), xi0=al.reduce((s,c,j)=>s+c*Math.sin(2*(j+1)*chi0),chi0), M0=k0*A*xi0;
+  const sec=D/3600, rx=-0.33077*sec, ry=-1.85269*sec, rz=1.66969*sec, sc=5.4248e-6, T=[-24.0024,-17.1032,-17.8444];
+  const xyz=(lat,lon)=>{ const N=a/Math.sqrt(1-e2*Math.sin(lat)**2); return [N*Math.cos(lat)*Math.cos(lon),N*Math.cos(lat)*Math.sin(lon),N*(1-e2)*Math.sin(lat)]; };
+  const geo=([X,Y,Z])=>{ const p=Math.hypot(X,Y); let lat=Math.atan2(Z,p*(1-e2));
+    for(let i=0;i<5;i++){ const N=a/Math.sqrt(1-e2*Math.sin(lat)**2); lat=Math.atan2(Z+e2*N*Math.sin(lat),p); } return [lat,Math.atan2(Y,X)]; };
+  return {
+    toLL(E,Nn){
+      const xi=(Nn-FN+M0)/(k0*A), eta=(E-FE)/(k0*A); let x=xi, y=eta;
+      be.forEach((c,j)=>{ const k=2*(j+1); x-=c*Math.sin(k*xi)*Math.cosh(k*eta); y-=c*Math.cos(k*xi)*Math.sinh(k*eta); });
+      const chi=Math.asin(Math.sin(x)/Math.cosh(y)), lon=lon0+Math.atan2(Math.sinh(y),Math.cos(x)), lat=de.reduce((s,c,j)=>s+c*Math.sin(2*(j+1)*chi),chi);
+      const [X,Y,Z]=xyz(lat,lon), g=geo([T[0]+(1+sc)*(X-rz*Y+ry*Z), T[1]+(1+sc)*(rz*X+Y-rx*Z), T[2]+(1+sc)*(-ry*X+rx*Y+Z)]);
+      return [g[1]/D,g[0]/D];
+    },
+    fromLL(lonD,latD){
+      const P=xyz(latD*D,lonD*D), u=(P[0]-T[0])/(1+sc), v=(P[1]-T[1])/(1+sc), w=(P[2]-T[2])/(1+sc);
+      const [lat,lon]=geo([u+rz*v-ry*w, -rz*u+v+rx*w, ry*u-rx*v+w]);
+      const chi=conf(lat), dl=lon-lon0, x=Math.atan2(Math.tan(chi),Math.cos(dl)), y=Math.atanh(Math.cos(chi)*Math.sin(dl));
+      let xi=x, eta=y; al.forEach((c,j)=>{ const k=2*(j+1); xi+=c*Math.sin(k*x)*Math.cosh(k*y); eta+=c*Math.cos(k*x)*Math.sinh(k*y); });
+      return [FE+k0*A*eta, FN+k0*A*xi-M0];
+    }
+  };
+})();
+
+// The published layers sit up to 2 m off the plans: a shift with a scale of -11.25 ppm about the grid's origin, the same all
+// over the country (measured 29.12.2026: parcel corners against the plot corners of the planning administration's server,
+// which the fit on four plans leaves under 0.1 m). The cause is in the published data, not in _ITM
+function _cadToITM(lon,lat){ const [E,N]=_ITM.fromLL(lon,lat), k=11.25e-6; return [E-(0.584-k*(E-219529.584)), N-(-0.127-k*(N-626907.39))]; }
+
+let _cad={on:false,timer:null,anchor:null,layers:{}};
 try{ _cad.on=localStorage.getItem('tasrit_cadastre')==='1'; }catch(e){}
-function _drawCadastre(){
-  if(!_cad.on||!_cad.img||!_cad.box||!state.geoAnchor) return;
-  const b=_cad.box,a=state.geoAnchor;
-  const [sx0,sy0]=dc((b.xmin-a.minX)/a.span*DATA_SIZE,(b.ymax-a.minY)/a.span*DATA_SIZE);
-  const [sx1,sy1]=dc((b.xmax-a.minX)/a.span*DATA_SIZE,(b.ymin-a.minY)/a.span*DATA_SIZE);
-  try{ ctx.drawImage(_cad.img,sx0,sy0,sx1-sx0,sy1-sy0); }catch(e){}
+const _cadLayer=k=>_cad.layers[k]||(_cad.layers[k]={box:null,asked:null,items:[],req:0});
+// another plan: what was fetched is in the old plan's drawing coordinates
+function _cadCheckPlan(){ if(_cad.anchor!==state.geoAnchor){ _cad.anchor=state.geoAnchor; Object.values(_cad.layers).forEach(L=>L.req++); _cad.layers={}; } }
+const _cadInside=(b,box)=>!!box&&b.xmin>=box.xmin&&b.ymin>=box.ymin&&b.xmax<=box.xmax&&b.ymax<=box.ymax;
+function _cadItems(data,def){
+  const a=state.geoAnchor, k=DATA_SIZE/a.span, out=[];
+  for(const f of (data&&data.features)||[]){
+    const g=f.geometry; if(!g) continue;
+    const polys=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
+    for(const poly of polys){
+      let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+      const rings=poly.map(r=>r.map(c=>{ const [E,N]=_cadToITM(c[0],c[1]), x=(E-a.minX)*k, y=(N-a.minY)*k;
+        if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; return [x,y]; }));
+      const ring=rings[0]; if(!ring||ring.length<3) continue;
+      // label point: the middle of the box if it falls inside the shape, else the mean of its corners
+      const mx=(x0+x1)/2, my=(y0+y1)/2; let inside=false;
+      for(let i=0,j=ring.length-1;i<ring.length;j=i++){ const [xi,yi]=ring[i],[xj,yj]=ring[j]; if((yi>my)!==(yj>my)&&mx<(xj-xi)*(my-yi)/(yj-yi)+xi) inside=!inside; }
+      const at=inside?[mx,my]:[ring.reduce((s,p)=>s+p[0],0)/ring.length, ring.reduce((s,p)=>s+p[1],0)/ring.length];
+      out.push({rings,box:[x0,y0,x1,y1],at,label:def.label(f.properties||{})});
+    }
+  }
+  return out;
+}
+async function _cadFetch(kind,view){
+  const def=CAD_LAYERS[kind], L=_cadLayer(kind), req=++L.req, anchor=state.geoAnchor;
+  // a margin round the view, so that a small pan needs no new request
+  const mx=(view.xmax-view.xmin)*.2, my=(view.ymax-view.ymin)*.2, box={xmin:view.xmin-mx,ymin:view.ymin-my,xmax:view.xmax+mx,ymax:view.ymax+my};
+  const c=[[box.xmin,box.ymin],[box.xmax,box.ymin],[box.xmin,box.ymax],[box.xmax,box.ymax]].map(([x,y])=>_ITM.toLL(x,y));
+  const bbox=[Math.min(...c.map(p=>p[0])),Math.min(...c.map(p=>p[1])),Math.max(...c.map(p=>p[0])),Math.max(...c.map(p=>p[1]))].map(v=>v.toFixed(6)).join(',');
+  L.asked=box; L.cut=false;
+  const stale=()=>req!==L.req||!_cad.on||anchor!==state.geoAnchor;
+  try{
+    let res;
+    for(const wait of [3000,10000,0]){ // the first request for a new area is sometimes answered "busy"
+      res=await fetch(`${CADASTRE_API}/${def.table}/features?bbox=${bbox}&limit=${def.limit}&columns=${def.columns}`);
+      if(res.ok||![500,503].includes(res.status)||!wait) break;
+      await new Promise(r=>setTimeout(r,wait)); if(stale()) return;
+    }
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    const data=await res.json(); if(stale()) return;
+    const cut=(data.features||[]).length>=def.limit;
+    L.items=_cadItems(data,def); L.cut=cut; L.box=cut?null:box; L.failed=0; // a cut answer does not cover the area
+    if(cut) _showToast('גושים וחלקות: יש יותר מדי כאן, מוצג חלק. כדאי להתקרב',3500);
+    redraw();
+  }catch(e){ if(stale()) return; L.asked=null; L.failed=Date.now(); console.warn('cadastre',kind,e); _showToast('לא הצלחנו לטעון גושים וחלקות כרגע. אפשר להזיז את המפה ולנסות שוב',3500); }
 }
 function _scheduleCadastre(){
   if(!_cad.on||!state.geoAnchor||!state.geoAnchor.plausibleITM) return;
   clearTimeout(_cad.timer);
   _cad.timer=setTimeout(()=>{
-    const box=_canvasITMBox(); if(!box) return;
-    let W=canvas.width,H=canvas.height;
-    const sc=Math.min(1,2048/Math.max(W,H)); W=Math.max(1,Math.round(W*sc)); H=Math.max(1,Math.round(H*sc));
-    const key=`${box.xmin.toFixed(0)},${box.ymin.toFixed(0)},${box.xmax.toFixed(0)},${box.ymax.toFixed(0)}|${W}x${H}`;
-    if(key===_cad.key&&_cad.img) return;
-    // parcels first, blocks on top (WMS draws layers in the listed order)
-    const url=`${CADASTRE_WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=Parcels_ITM,SUB_GUSH_ALL_ITM&STYLES=`
-      +`&SRS=EPSG:2039&BBOX=${box.xmin},${box.ymin},${box.xmax},${box.ymax}&WIDTH=${W}&HEIGHT=${H}&FORMAT=image/png&TRANSPARENT=true`;
-    const req=++_cad.req, img=new Image(); img.crossOrigin='anonymous';  // server sends ACAO:* → canvas stays clean
-    img.onload=()=>{ if(!_cad.on||req!==_cad.req) return; _cad.img=img; _cad.box=box; _cad.key=key; redraw(); };
-    img.src=url;
-  },260);
+    _cadCheckPlan(); const view=_canvasITMBox(); if(!view) return;
+    const span=Math.max(view.xmax-view.xmin,view.ymax-view.ymin);
+    for(const [kind,def] of Object.entries(CAD_LAYERS)){
+      if(span>def.span) continue;
+      const L=_cadLayer(kind);
+      if(_cadInside(view,L.box)||Date.now()-(L.failed||0)<15000) continue;
+      // asked = on its way, or cut by the row cap: ask again only outside it, or after a real zoom in on a cut answer
+      if(!_cadInside(view,L.asked)||(L.cut&&view.xmax-view.xmin<(L.asked.xmax-L.asked.xmin)*.5)) _cadFetch(kind,view);
+    }
+  },300);
+}
+function _drawCadastre(){
+  if(!_cad.on||!state.geoAnchor||_cad.anchor!==state.geoAnchor) return;
+  const view=_canvasITMBox(); if(!view) return;
+  const a=state.geoAnchor, k=DATA_SIZE/a.span, v=[(view.xmin-a.minX)*k,(view.ymin-a.minY)*k,(view.xmax-a.minX)*k,(view.ymax-a.minY)*k];
+  const span=Math.max(view.xmax-view.xmin,view.ymax-view.ymin), mpp=(view.xmax-view.xmin)/canvas.width;
+  ctx.save();
+  for(const kind of ['parcel','gush']){ // blocks on top of parcels
+    const def=CAD_LAYERS[kind], L=_cad.layers[kind]; if(!L||span>def.span) continue;
+    const list=L.items.filter(q=>q.box[0]<v[2]&&q.box[2]>v[0]&&q.box[1]<v[3]&&q.box[3]>v[1]);
+    ctx.beginPath();
+    for(const q of list) for(const r of q.rings){ r.forEach((p,i)=>{ const [x,y]=dc(p[0],p[1]); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }); ctx.closePath(); }
+    ctx.lineJoin='round'; ctx.setLineDash([]);
+    ctx.strokeStyle='rgba(255,255,255,.75)'; ctx.lineWidth=def.width+1.6; ctx.stroke(); // a light rim, to read over strong land-use colours
+    ctx.strokeStyle=def.color; ctx.lineWidth=def.width; ctx.stroke();
+    if(mpp>def.labelMpp) continue;
+    ctx.font=(kind==='gush'?'bold 13px':'11px')+' Arial'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineWidth=3; ctx.strokeStyle='#fff'; ctx.fillStyle=def.color;
+    for(const q of list){ if(!q.label) continue; const [x,y]=dc(q.at[0],q.at[1]); if(x<0||y<0||x>canvas.width||y>canvas.height) continue; ctx.strokeText(q.label,x,y); ctx.fillText(q.label,x,y); }
+  }
+  ctx.restore();
 }
 function toggleCadastre(){
   _cad.on=!_cad.on;
   try{ localStorage.setItem('tasrit_cadastre',_cad.on?'1':'0'); }catch(e){}
-  if(!_cad.on){ _cad.img=null; _cad.box=null; _cad.key=''; _cad.req++; }
+  if(!_cad.on){ clearTimeout(_cad.timer); Object.values(_cad.layers).forEach(L=>L.req++); _cad.layers={}; }
   else if(state.geoAnchor&&!state.geoAnchor.plausibleITM) _showToast('שכבת גושים וחלקות זמינה רק לתוכנית בקואורדינטות רשת ישראל (ITM)',3500);
   _cadSyncUI(); redraw();
 }
@@ -8246,6 +8349,7 @@ function closeSearch(){
 function onSearchInput(val){
   val=val.trim();
   const dd=document.getElementById('search-dropdown');
+  dd.innerHTML='';   // otherwise Enter on a number that does not exist jumps to the previous result
   if(!val||!state.layers.plan){dd.style.display='none';return;}
   const nums=[...new Set(
     state.layers.plan.features
@@ -14950,7 +15054,7 @@ function _projClearAllInputs(){
   try{ _tamaHLClose(); }catch(e){}
   // TAMA + NORM → defaults
   TAMA.model=0;TAMA.npdReg=3.2;TAMA.npdSpec=1.5;TAMA.normM2=null;TAMA.intensive=false;
-  TAMA.densMode=1;TAMA.deduction=0;TAMA.spreadDenom='norm';TAMA.pct80=0;TAMA.smallMax=80;TAMA.smallAvg=null;
+  TAMA.densMode=1;TAMA.deduction=0;TAMA.spreadDenom='norm';TAMA.pct80=0;TAMA.smallMax=80;TAMA.smallAvg=null;TAMA.site='';TAMA.projPop=null;
   NORM.incFeat=null;NORM.codeOrder=null;NORM.polyRing=null;NORM.showOutline=true;
   // Program
   _flowInputs={models:{},builtin:{},mixed:{},mixedEntries:{}};
@@ -14977,7 +15081,7 @@ function _projCollectInputs(){
     }:null,
     tama:{
       model:TAMA.model,npdReg:TAMA.npdReg,npdSpec:TAMA.npdSpec,intensive:TAMA.intensive,
-      densMode:TAMA.densMode,deduction:TAMA.deduction,spreadDenom:TAMA.spreadDenom,pct80:TAMA.pct80,site:TAMA.site,
+      densMode:TAMA.densMode,deduction:TAMA.deduction,spreadDenom:TAMA.spreadDenom,pct80:TAMA.pct80,site:TAMA.site,projPop:TAMA.projPop,
       smallMax:TAMA.smallMax,smallAvg:TAMA.smallAvg,
       normM2:TAMA.normM2,normIncFeat:NORM.incFeat?[...NORM.incFeat]:null,normPolyRing:NORM.polyRing||null
     },
@@ -15018,7 +15122,7 @@ function _projApplyInputs(inp){
     if(s.densMode!=null)TAMA.densMode=s.densMode; if(s.deduction!=null)TAMA.deduction=s.deduction;
     if(s.spreadDenom!=null)TAMA.spreadDenom=s.spreadDenom; if(s.pct80!=null)TAMA.pct80=s.pct80;
     TAMA.smallMax=s.smallMax!=null?s.smallMax:80; TAMA.smallAvg=s.smallAvg!=null?s.smallAvg:null;
-    if(s.site!=null)TAMA.site=s.site;
+    TAMA.site=s.site||''; TAMA.projPop=s.projPop!=null?s.projPop:null;
     if(s.normM2!=null)TAMA.normM2=s.normM2;
     NORM.incFeat=s.normIncFeat?new Set(s.normIncFeat):NORM.incFeat;
     if(s.normPolyRing)NORM.polyRing=s.normPolyRing; else NORM.polyRing=null;
