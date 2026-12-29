@@ -268,12 +268,13 @@ function inspectPane(){
       +'<h3>קומות</h3>'+IN.rows(u).reverse().map(r=>`<div class="row"><button data-q="floor" data-l="${r.from}"><span>${r.n>1?`קומות ${r.from+1} עד ${r.to+1}`:lvl(r.from)}${r.f.over?' <em class="st bad">מעל המותר</em>':''}<small>${what(r)}</small></span><b>${m2(r.f.area)}${r.n>1?'<small>לכל קומה</small>':''}</b></button></div>`).join('')
       +mut((u.type==='tower'?'גודל קומת המגדל הוא הנחה של הכלי.':'עומק הבניין הוא הנחה של הכלי.')+(c?` גם הגרעין והמסדרון: כ־${m2(c.core.core)} ב${lvl(c.level)}, הקומה הטיפוסית.`:''));
   }else{
-    const R0=Object.values(p.uses).reduce((x,y)=>x+y,0),more=m.area-R0,ks=Object.keys(USE).filter(k=>m.uses[k]>.5||p.uses[k]),no=[];
+    const R0=Object.values(p.uses).reduce((x,y)=>x+y,0),ks=Object.keys(USE).filter(k=>m.uses[k]>.5||p.uses[k]),no=[];
     if(p.base)no.push(`מרתפים: ${m2(p.base.need)} לכל המגרש.`);if(raw.shared)no.push(`שטחים משותפים: לפחות ${m2(raw.shared)} לכל המגרש, לא מצוירים בנפרד.`);no.push('שטח עיקרי ושטח שירות: מחושבים יחד.');
     h=mut('לחיצה על בניין, במודל או ברשימה, מציגה את השטחים שלו. לחיצה נוספת על אותו בניין במודל בוחרת קומה.').replace('class="mut"','class="mut" style="margin-top:0"')
       +'<h3>בניינים</h3>'+m.units.map(q=>`<div class="row"><button data-q="open" data-u="${q.id}"><span>${q.name}<small>${uses(q.uses).map(k=>dot(k)+USE[k]).join(' ')}</small></span><b>${m2(q.area)}</b></button></div>`).join('')
       +`<h3>מה מצויר מול הזכויות</h3><table><tr><td></td><th>מצויר</th><th>זכויות</th></tr>${ks.map(k=>`<tr><td>${dot(k)}${USE[k]}</td><td>${fmt(m.uses[k]||0)}</td><td>${fmt(p.uses[k]||0)}</td></tr>`).join('')}<tr class="sum"><td>סך הכול, מ"ר</td><td>${fmt(m.area)}</td><td>${fmt(R0)}</td></tr>${raw.balc?`<tr><td>מרפסות, בנוסף</td><td>${fmt(m.balc)}</td><td>${fmt(raw.balc.need)}</td></tr>`:''}</table>`
-      +(more>Math.max(20,.003*R0)?n(`מצוירים ${m2(more)} יותר מהזכויות: קומות מצוירות שלמות, גם כשהזכויות נגמרות באמצע קומה.`):'')+(ks.length>1?mut('קומה עם כמה שימושים נספרת בדרך כלל לפי השימוש העיקרי בה.'):'')
+      +mut('הקומה העליונה מצוירת חלקית לפי הצורך, כך שהשטח המצויר שווה לזכויות.')
+      +(ks.length>1?mut('קומה עם כמה שימושים נספרת בדרך כלל לפי השימוש העיקרי בה, ולכן ייתכן הפרש קטן בין השימושים.'):'')
       +'<h3>לא מחולק לבניינים</h3><ul>'+no.map(t=>`<li>${t}</li>`).join('')+'</ul>';
   }
   $('#pane').innerHTML=path+h+mut('המספרים מעוגלים.');

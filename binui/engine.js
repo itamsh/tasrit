@@ -186,15 +186,15 @@
     return out;
   }
   // cut a compact piece with measure(piece) = target off one building, leaving the rest whole
-  function slice(pl, bld, measure, target, street) {
+  function slice(pl, bld, measure, target, street, only) { // only = the rest is dropped, so just the piece itself must look like a building
     let best = null; const st = pl.sides.filter(s => s.street);
     pl.sides.forEach(s => {
       const a = s.pts[0], z = s.pts[s.pts.length - 1], L = Math.hypot(z[0] - a[0], z[1] - a[1]), d = [(z[0] - a[0]) / L, (z[1] - a[1]) / L];
       for (const u of [d, [-d[1], d[0]], [-d[0], -d[1]], [d[1], -d[0]]]) {
         const v = [-u[1], u[0]], half = t => [[u[0] * -500 - v[0] * 500, u[1] * -500 - v[1] * 500], [u[0] * t - v[0] * 500, u[1] * t - v[1] * 500], [u[0] * t + v[0] * 500, u[1] * t + v[1] * 500], [u[0] * -500 + v[0] * 500, u[1] * -500 + v[1] * 500]];
-        const ds = bld[0].map(q => q[0] * u[0] + q[1] * u[1]); let lo = Math.min(...ds), hi = Math.max(...ds);
-        for (let i = 0; i < 11; i++) { const m = (lo + hi) / 2; measure(inter(bld, [half(m)])) < target ? lo = m : hi = m; }
-        const w = inter(bld, [half(hi)]), rest = minus(bld, w), n = parts(w).length + parts(rest).length, per = w.reduce((q, r) => q + r.reduce((k, p, i) => k + Math.hypot(p[0] - r[(i + 1) % r.length][0], p[1] - r[(i + 1) % r.length][1]), 0), 0);
+        const ds = bld.flat().map(q => q[0] * u[0] + q[1] * u[1]); let lo = Math.min(...ds), hi = Math.max(...ds);
+        for (let i = 0; i < (only ? 18 : 11); i++) { const m = (lo + hi) / 2; measure(inter(bld, [half(m)])) < target ? lo = m : hi = m; }
+        const w = inter(bld, [half(hi)]), rest = only ? [] : minus(bld, w), n = parts(w).length + parts(rest).length, per = w.reduce((q, r) => q + r.reduce((k, p, i) => k + Math.hypot(p[0] - r[(i + 1) % r.length][0], p[1] - r[(i + 1) % r.length][1]), 0), 0);
         const thin = x => area(x) - area(clean(x, 10, 1)); // no leftovers too thin to be a building
         const far = street && !w.some(r => r.some(p => st.some(q => q.pts.slice(1).some((b, i) => ptSeg(p, q.pts[i], b) < 4))));
         const v2 = n * 1000 + per + (thin(w) + thin(rest) > 25 ? 3000 : 0) + (far ? 2000 : 0);
@@ -202,6 +202,63 @@
       }
     });
     return best ? best.w : bld;
+  }
+
+  // ---------- the drawn area equals the rights (user, 2026-12-28): whole floors hold a little more than the rights, so the top is drawn partially
+  const TOP = .25; // a top floor smaller than this share of the floor below is not drawn: area moves up to it from that floor
+  function cutTo(pl, ps, target, tower) { // the same floor with a smaller area: a tower gets a stepped top, a long building ends earlier
+    const a = area(ps); if (target >= a - .5) return ps; if (target < .5) return [];
+    if (tower) { let lo = 0, hi = 60; for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; area(offset(ps, -m)) > target ? lo = m : hi = m; } const q = offset(ps, -lo); if (parts(q).length === 1) return q; }
+    return slice(pl, ps, area, target, false, true);
+  }
+  function fitTop(pl, floors0, uses) {
+    let floors = floors0.slice(); const has = u => floors.reduce((x, f) => x + (f.use === u ? area(f.ps) : 0), 0), total = () => floors.reduce((x, f) => x + area(f.ps), 0);
+    let extra = total() - sum(uses);
+    // one part of a floor becomes a floor record of its own, so it can change without its neighbours
+    const own = (f, q) => { const all = parts(f.ps); if (all.length === 1) { const g = { ...f }; floors[floors.indexOf(f)] = g; return g; } const g = { ...f, ps: q }; floors[floors.indexOf(f)] = { ...f, ps: all.filter(x => x[0][0] + '' !== q[0][0] + '').flat() }; floors.push(g); return g; };
+    const columns = u => { // the top floor of every building (or wing) of this use, with the floor that carries it
+      const out = [];
+      floors.filter(f => f.use === u && f.level > 0 && f.type !== 'podium').forEach(f => {
+        const above = floors.filter(g => g.level === f.level + 1), below = floors.filter(g => g.level === f.level - 1 && g.level > 0 && g.type === f.type && g.use === u), left = [];
+        parts(f.ps).forEach(q => { if (above.length && area(inter(above.flatMap(g => g.ps), q)) > 1) return; left.push(q); });
+        below.forEach(g => parts(g.ps).forEach(q => {
+          const mine = left.filter(t => area(inter(t, q)) > .5 * area(t)); if (!mine.length) return; mine.forEach(t => left.splice(left.indexOf(t), 1));
+          const others = floors.filter(x => x.level === f.level).flatMap(x => x === f ? parts(x.ps).filter(t => !mine.some(m => m[0][0] + '' === t[0][0] + '')).flat() : x.ps);
+          out.push({ f, tops: mine, g, q, alone: area(inter(others, q)) < 1, L: f.level, a: area(q), t: mine.reduce((x, m) => x + area(m), 0) });
+        }));
+        left.forEach(t => out.push({ f, tops: [t], g: null, L: f.level, a: 1e9, t: area(t) }));
+      });
+      return out;
+    };
+    const lift = c => c.tops.map(t => own(floors.find(f => f.level === c.L && f.type === c.f.type && f.use === c.f.use && parts(f.ps).some(x => x[0][0] + '' === t[0][0] + '')), t));
+    const under = c => own(floors.find(f => f.level === c.L - 1 && f.type === c.f.type && f.use === c.f.use && parts(f.ps).some(x => x[0][0] + '' === c.q[0][0] + '')), c.q);
+    // first the use that has too much; what is still left (a floor of two uses counts as its main one) comes off whatever is on top
+    const drawn = [...new Set(floors.map(f => f.use))], list = drawn.map(u => [u, has(u) - (uses[u] || 0)]).filter(x => x[1] > 1).sort((x, y) => y[1] - x[1]).concat(['res', 'emp', 'pub', 'com'].filter(u => drawn.includes(u)).map(u => [u, 1e9]));
+    list.forEach(([u, more]) => {
+      let e = Math.min(extra, more); const tower = c => c.f.type === 'tower';
+      for (let guard = 0; e > .5 && guard < 40; guard++) {
+        const cols = columns(u).sort((x, y) => y.L - x.L || y.a - x.a); if (!cols.length) break;
+        const drop = cols.find(c => c.g && c.alone && c.a <= e); // several towers or buildings: some of them are one floor lower
+        if (drop) { const T = lift(drop), g = under(drop); floors = floors.filter(f => f !== g); T.forEach(t => { t.level--; t.over = g.over; }); e -= drop.a; extra -= drop.a; continue; }
+        const c = cols.find(c => c.t - e >= TOP * (c.g ? c.a : c.t)) || cols.find(c => c.g && c.alone) || cols[0], T = lift(c), keep = c.t - e; let now;
+        const setTop = (ps, want) => { T.slice(1).forEach(t => { t.ps = []; }); T[0].ps = cutTo(pl, ps, want, tower(c)); return area(T[0].ps); };
+        if (!c.g || !c.alone || keep >= TOP * c.a) now = setTop(T.flatMap(t => t.ps), Math.max(0, keep));
+        else { // almost nothing is left for the top floor: the floor below gives it some of its own area
+          const g = under(c), whole = T.flatMap(t => t.ps), both = c.a + keep; let want = both - TOP * c.a, low, room;
+          for (let i = 0; i < 6; i++) { low = cutTo(pl, c.q, want, tower(c)); room = inter(whole, low); const miss = both - area(low) - area(room); if (miss <= .5) break; want += miss + .5; }
+          g.ps = low; now = area(low) - c.a + setTop(room, both - area(low));
+        }
+        floors = floors.filter(f => area(f.ps) > .5); const cut = c.t - now; e -= cut; extra -= cut; break;
+      }
+    });
+    return floors;
+  }
+  // a few metres more than whole floors hold: the building is made up to 1 m deeper, where there is room, instead of getting another floor
+  function widen(pl, fp, R, n, cap) {
+    if (n < 3 || n > cap) return null; const holds = q => capOf(n - 1, area(q), area(roofOf(pl, q))) >= R, a = area(fp); if (R - capOf(n - 1, a, area(roofOf(pl, fp))) > TOP * a) return null;
+    const at = d => inter(offset(fp, d), pl.envs); if (!holds(at(1))) return null;
+    let lo = 0, hi = 1; for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2; holds(at(m)) ? hi = m : lo = m; } const q = at(hi), b = parts(q), g0 = gardenOf(pl, fp), g1 = gardenOf(pl, q), court = x => Math.min(1e9, ...x.filter(r => ringArea(r) < 0).map(r => width([r.slice().reverse()])));
+    return b.length !== parts(fp).length || q.length !== fp.length || narrow(q) || b.length > 1 && minGap(b.map(x => x[0])) < RULES.gapFF - .05 || court(q) < Math.min(RULES.gapFF, court(fp)) || g1.free < g1.need && g0.free >= g0.need ? null : q;
   }
 
   // homes and offices do not share a stairwell: the smaller of the two gets its own building or wing, not the top of every tower
@@ -357,7 +414,12 @@
     (o.notes || []).forEach(n => notes.push(n));
     if (sb) notes.push(['info', `הקומות שמעל ${sb.base === 1 ? 'הקרקע' : 'המסד'} נסוגות ${RULES.balcony} מ' מהרחוב שבו קו הבניין יושב על קו המגרש, כדי שיהיה מקום למרפסות`]);
     if (split.note) notes.push(['info', split.note]);
-    const floors = assignUses(pl, split.floors, pl.uses);
+    const floors = fitTop(pl, assignUses(pl, split.floors, pl.uses), pl.uses);
+    { // the number of floors as drawn: some of the towers may have become lower
+      const top = t => Math.max(0, ...floors.filter(f => f.type === t).map(f => f.level + 1)), tw = floors.filter(f => f.type === 'tower'), low = Math.min(...tw.map(f => f.level));
+      const each = tw.filter(f => f.level === low).flatMap(f => parts(f.ps)).map(q => Math.max(...tw.filter(f => area(inter(f.ps, q)) > 1).map(f => f.level + 1))).sort((x, y) => y - x);
+      if (o.fabricFloors) o = { ...o, fabricFloors: top('fabric') }; if (o.towerFloors && each.length === o.towerFloors.length) o = { ...o, towerFloors: each };
+    }
     const pubF = floors.filter(f => f.built), pub0 = pubF.filter(f => f.level === 0).flatMap(f => f.ps); let yard = null;
     if (pubF.length) {
       let t = `שטחי הציבור (${fmt(pl.uses.pub)} מ"ר) בקומת הקרקע${pubF.some(f => f.level) ? (pubF.some(f => f.level > 1) ? ' ובקומות שמעליה' : ' ובקומה שמעליה') : ''}`;
@@ -395,8 +457,9 @@
 
   function fabricAlt(pl, A, opt, key, title) {
     const cap = Math.min(pl.floors, RULES.fabricMax), R = sum(pl.uses), a = area(opt.fp), ra = area(roofOf(pl, opt.fp));
-    const n = floorsFor(R, a, ra);
-    return finish(pl, A, { key, title, sub: opt.sub || NAMES[opt.name], capFloors: cap, capacity: capOf(cap, a, ra), floors: stack(pl, opt.fp, n, R, cap, 'fabric'), buildings: parts(opt.fp).length, fabricFloors: n });
+    const wide = widen(pl, opt.fp, R, floorsFor(R, a, ra), cap), n = floorsFor(R, a, ra) - (wide ? 1 : 0);
+    const fp = wide || (n === 1 && R < a ? parts(opt.fp).flatMap(q => cutTo(pl, q, area(q) * R / a)) : opt.fp); // one floor is enough: the building itself is smaller
+    return finish(pl, A, { key, title, sub: opt.sub || NAMES[opt.name], capFloors: cap, capacity: capOf(cap, a, ra), floors: stack(pl, fp, n, R, cap, 'fabric'), buildings: parts(fp).length, fabricFloors: n });
   }
 
   function towersAlt(pl, A) {
@@ -595,7 +658,7 @@
   function typicalFloor(pl, a, A) {
     const res = a.floors.filter(f => f.use === 'res' && f.level > 0), units = pl.units; if (!res.length || !units) return null;
     const per = units / res.reduce((s, f) => s + area(f.ps), 0), by = {};
-    res.filter(f => !f.roof).forEach(f => { by[f.level] = (by[f.level] || 0) + area(f.ps); });
+    (res.some(f => !f.roof) ? res.filter(f => !f.roof) : res).forEach(f => { by[f.level] = (by[f.level] || 0) + area(f.ps); });
     const top = Math.max(0, ...Object.values(by)), level = +Object.keys(by).find(l => l >= Math.min(3, Math.max(...Object.keys(by))) && by[l] > .97 * top) || +Object.keys(by).find(l => by[l] === top); if (!level) return null;
     const here = a.floors.filter(f => f.level === level), blds = here.flatMap(f => parts(f.ps).map(b => ({ b, use: f.use, type: f.type }))), out = { level, homes: [], cores: [], other: [], per: [] };
     let serial = 0;
@@ -713,6 +776,8 @@
         if (o && holding(o) >= R) { if (pick.length > 3) pick.splice(pick.findIndex(many), 1); pick.push(o); }
         else if (!pick.some(many)) none.push({ title: 'כמה מבנים', impossible: o ? `הזכויות לא נכנסות כשמחלקים אותן לכמה מבנים במרחק ${RULES.gapFF} מ' זה מזה` : `אין בין קווי הבניין מקום לשני מבנים בעומק ${depthOf(pl, A)} מ' ובמרחק ${RULES.gapFF} מ' זה מזה` });
       }
+      const tiny = o => many(o) && R / parts(o.fp).length < 100; // a few hundred m2 are not divided into several huts
+      if (pick.some(o => !tiny(o)) && pick.some(tiny)) { pick = pick.filter(o => !tiny(o)); none.push({ title: 'כמה מבנים', impossible: `הזכויות (${fmt(R)} מ"ר) קטנות מדי לחלוקה לכמה מבנים` }); }
       const list = pick.map(o => fabricAlt(pl, A, o, o.name, T[o.name]));
       return done(false, list.concat(none));
     }
