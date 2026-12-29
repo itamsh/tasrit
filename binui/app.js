@@ -1,7 +1,7 @@
 // The massing page (approved sketch: sketch/ui_sketch_8.html). Map on the right, 3D in the middle, details on the left.
 (function(){
 // PLAN_DATA, GROUND_LEVEL, PLAN_MAP and ANNEX come from the plan's data file (or from import.js for a loaded plan); PLAN_INFO from boot.js
-const INFO=PLAN_INFO,D={w:PLAN_MAP.w,h:PLAN_MAP.h,map:PLAN_MAP.map,lu:PLAN_MAP.lu,plots:{},best:{},notes:INFO.notes,missing:INFO.missing},SHEET=ANNEX.sheet,CROP=ANNEX.crops||{};
+const INFO=PLAN_INFO,D={w:PLAN_MAP.w,h:PLAN_MAP.h,map:PLAN_MAP.map,lu:PLAN_MAP.lu,plots:{},best:{},notes:INFO.notes,missing:INFO.missing},CROP=ANNEX.crops||{};
 const $=s=>document.querySelector(s),fmt=n=>Math.round(n).toLocaleString('en-US'),NS='http://www.w3.org/2000/svg';
 const ST={ok:'נכנס',warn:'גבולי',bad:'לא נכנס',wait:'בחישוב'},ORD=['ok','warn','bad'],FILL={ok:'#a9d4bd',warn:'url(#hw)',bad:'url(#hb)',wait:'#f4f6f7'},CSSF={ok:'#a9d4bd',warn:'repeating-linear-gradient(45deg,#f3cd7c 0 3px,#b47a12 3px 4px)',bad:'#eb9a9f'};
 const USE={res:'מגורים',com:'מסחר',emp:'תעסוקה',pub:'ציבור'},COL={res:0xe4b95a,com:0xc4475a,emp:0x7f74bd,pub:0x4f8fa8},hex=c=>'#'+c.toString(16).padStart(6,'0'),GR={road:0xb4bcc3,open:0xb9d1a3,pub:0xcfdde3,lot:0xe3e4e2};
@@ -83,7 +83,9 @@ function look(top){const p=D.plots[id],r=Math.max(...p.plot.map(v=>Math.hypot(v[
 function draw(){q=false;if(!R||!scene)return;const c=$('#stage'),w=c.clientWidth,h=c.clientHeight;if(!w||!h)return;R.setPixelRatio(Math.min(window.devicePixelRatio||1,2));R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();vis(scene);R.render(scene,cam);
   tags.forEach(l=>{const a=Math.atan2(cam.position.x-tg.x,cam.position.z-tg.z),v=new THREE.Vector3(LIMR*.55*Math.cos(a),l.z,-LIMR*.55*Math.sin(a)).project(cam),x=(v.x+1)/2*w,y=(1-v.y)/2*h;l.el.hidden=!showLim||v.z>1||y<0||y>h-10;l.el.style.left=Math.max(70,Math.min(w-70,x))+'px';l.el.style.top=y+'px'})}
 const redraw=()=>{if(!q){q=true;requestAnimationFrame(draw)}};
-function thumbs(p){if(!R)return;document.querySelectorAll('#alts canvas').forEach((c,i)=>{c.width=320;c.height=170;const s=build(p,p.alts[i]);R.setPixelRatio(1);R.setSize(320,170,false);cam.aspect=320/170;cam.updateProjectionMatrix();vis(s);R.render(s,cam);c.getContext('2d').drawImage(R.domElement,0,0);free(s)});redraw()}
+function thumbs(p){if(!R)return;document.querySelectorAll('#alts canvas').forEach((c,i)=>{const tw=Math.max(160,Math.min(1600,Math.round((c.clientWidth||160)*2))),th=Math.round((c.clientHeight||74)*2);c.width=tw;c.height=th;const s=build(p,p.alts[i]);R.setPixelRatio(1);R.setSize(tw,th,false);cam.aspect=tw/th;cam.updateProjectionMatrix();vis(s);R.render(s,cam);c.getContext('2d').drawImage(R.domElement,0,0);free(s)});redraw()}
+// the small pictures are drawn in the shape of their card, so again when the cards change width (side panels hidden, window resized)
+let tW=0,tT=0;if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{const w=$('#alts').clientWidth;if(!w||w===tW)return;const first=!tW;tW=w;if(first)return;clearTimeout(tT);tT=setTimeout(()=>{const p=D.plots[id];if(!p||!R)return;const c=cam.position.clone(),t=tg.clone();look(false);thumbs(p);cam.position.copy(c);tg.copy(t);cam.lookAt(tg);if(ctl)ctl.update();redraw()},120)}).observe($('#alts'));
 // ---- wheel zoom and drag for the annex and the floor plan (one shared view: switching between them keeps the spot)
 const Z={k:1,x:null,y:null};
 const frame=(p,W,H,pad,top)=>{const xs=p.plot.map(v=>v[0]),ys=p.plot.map(v=>v[1]),a=Math.min(...xs),b=Math.max(...xs),c=Math.min(...ys),d=Math.max(...ys);return{s:Math.min(W/(b-a+pad),(H-top)/(d-c+pad))*Z.k,x:Z.x===null?(a+b)/2:Z.x,y:Z.y===null?(c+d)/2:Z.y}};
@@ -94,20 +96,125 @@ function zoomPane(el,fr){let g=null;
   el.addEventListener('pointermove',e=>{if(!g)return;const b=el.getBoundingClientRect(),f=fr(D.plots[id],b.width,b.height);Z.x=f.x-(e.clientX-g[0])/f.s;Z.y=f.y+(e.clientY-g[1])/f.s;g=[e.clientX,e.clientY];zoomed()});
   ['pointerup','pointercancel'].forEach(t=>el.addEventListener(t,()=>{g=null}))}
 function planView(){const v=$('#plan svg'),b=$('#plan'),W=b.clientWidth,H=b.clientHeight,p=D.plots[id];if(!v||!W||!H)return;const f=frame(p,W,H,8,0);v.setAttribute('viewBox',[f.x-W/2/f.s,-f.y-H/2/f.s,W/f.s,H/f.s].map(n=>n.toFixed(2)).join(' '))}
-zoomPane($('#plan'),(p,W,H)=>frame(p,W,H,8,0));zoomPane($('#ac'),(p,W,H)=>frame(p,W,H,16,90));
+zoomPane($('#plan'),(p,W,H)=>frame(p,W,H,8,0));zoomPane($('#ac'),(p,W,H)=>frame(p,W,H,16,0));
 document.querySelectorAll('.fit').forEach(b=>b.onclick=()=>{Z.k=1;Z.x=Z.y=null;zoomed()});
-// ---- building annex: one registered image of the sheet, 4 px per metre
-// (3006 has a separate picture for some plots instead; other plans have none)
-const AI=SHEET?new Image():null;let ready=false;if(AI){AI.onload=()=>{ready=true;annex()};AI.src=SHEET.img}
+// ---- building annex. Prepared plans: one registered picture (or one per plot). Loaded plans: the visitor's own PDF, read here and never sent.
+// src/annex_read.js reads and draws the PDF, src/annex_work.js (a worker) finds the plan on its sheets
+const AX={state:'none',list:[],cur:0,pages:[],files:[],run:0,note:'',err:''},LIVE=!INFO.read,strip=$('#sheets'),esc1=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let SHEET=ANNEX.sheet?{x:-ANNEX.sheet.k,y:-ANNEX.sheet.k,px:ANNEX.sheet.px}:null,AI=null,ready=false;if(SHEET){AI=new Image();AI.onload=()=>{ready=true;annex()};AI.src=ANNEX.sheet.img}
 function annex(){
-  if(!ready)return;const p=D.plots[id],b=$('#ax'),W=b.clientWidth,H=b.clientHeight;if(!W||!H)return;const c=$('#ac'),r=Math.min(window.devicePixelRatio||1,2),g=c.getContext('2d');c.width=W*r;c.height=H*r;
-  const F=frame(p,W,H,16,90),cx=F.x,cy=F.y,s=F.s*r;
+  if(!ready||!SHEET)return;const p=D.plots[id],c=$('#ac'),W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;const r=Math.min(window.devicePixelRatio||1,2),g=c.getContext('2d');c.width=W*r;c.height=H*r;
+  const F=frame(p,W,H,16,0),cx=F.x,cy=F.y,s=F.s*r;
   const X=x=>c.width/2+(x-cx)*s,Y=y=>c.height/2-(y-cy)*s,trace=q=>{q.forEach((v,i)=>g[i?'lineTo':'moveTo'](X(v[0]),Y(v[1])));g.closePath()};
-  g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.imageSmoothingQuality='high';g.drawImage(AI,X(-p.o[0]-SHEET.k),Y(p.o[1]+SHEET.k),AI.naturalWidth/SHEET.px*s,AI.naturalHeight/SHEET.px*s);
-  g.beginPath();g.rect(0,0,c.width,c.height);trace(p.plot);g.fillStyle='rgba(255,255,255,.6)';g.fill('evenodd');g.beginPath();trace(p.plot);g.strokeStyle='#17232f';g.lineWidth=2.5*r;g.stroke();
+  g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.imageSmoothingQuality='high';g.drawImage(AI,X(SHEET.x-p.o[0]),Y(p.o[1]-SHEET.y),AI.naturalWidth/SHEET.px*s,AI.naturalHeight/SHEET.px*s);
+  g.beginPath();g.rect(0,0,c.width,c.height);trace(p.plot);g.fillStyle='rgba(255,255,255,.6)';g.fill('evenodd');
+  if(LIVE){g.beginPath();D.map.forEach(f=>f.r.forEach(q=>trace(q.map(v=>[v[0]-p.o[0],p.o[1]-v[1]]))));g.strokeStyle='#e00000';g.lineWidth=1.2*r;g.stroke()} // the plan's plots over the drawing: a wrong place shows at once
+  g.beginPath();trace(p.plot);g.strokeStyle='#17232f';g.lineWidth=2.5*r;g.stroke();
   if($('#oc').checked&&p.alts[alt]){const seen=new Set();g.beginPath();p.alts[alt].f.forEach(f=>f.ps.forEach(q=>{const k=JSON.stringify(q);if(!seen.has(k)){seen.add(k);trace(q)}}));g.strokeStyle='#fff';g.lineWidth=5*r;g.stroke();g.strokeStyle='#b4006e';g.lineWidth=2.5*r;g.stroke()}
 }
-const annexOf=()=>SHEET||CROP[id];
+// names of sheets typed by the visitor: this browser only, per plan, by file, page and drawing
+const NK='binui_annex_names:'+TKEY,NAMES=(()=>{try{const o=JSON.parse(disk.getItem(NK));return o&&typeof o==='object'&&!Array.isArray(o)?o:{}}catch(e){return{}}})();
+const nkey=q=>[AX.files[q.file].name,q.fp,q.d].join('|'),plain=q=>'גיליון '+q.page+(q.many?', ציור '+q.d:''),nameOf=q=>{const v=NAMES[nkey(q)];return typeof v==='string'&&v?v.slice(0,30):plain(q)},own=q=>nameOf(q)!==plain(q);
+function rename(q,v){v=String(v).replace(/\s+/g,' ').trim().slice(0,30);if(v&&v!==plain(q))NAMES[nkey(q)]=v;else delete NAMES[nkey(q)];try{disk.setItem(NK,JSON.stringify(NAMES))}catch(e){/* kept until the page closes */}axMenu(false);nameEdit(false)}
+function nameEdit(on){const q=AX.list[AX.cur];$('#nmf').hidden=!on;$('#nm').hidden=!!on;if(on&&q){$('#nmi').value=own(q)?nameOf(q):'';$('#nmi').placeholder=plain(q);$('#nmi').focus()}axLabels()}
+function axLabels(){const tip=q=>AX.files[q.file].name+(own(q)?', '+plain(q):'');[...strip.children].forEach((b,i)=>{const q=AX.list[i];b.lastChild.textContent=nameOf(q);b.setAttribute('aria-label','הצגת '+nameOf(q));b.title=tip(q)});const q=AX.list[AX.cur];if(q){$('#axh span').textContent=nameOf(q);$('#axh').title=tip(q);$('#nmt').textContent=nameOf(q)+(own(q)?' ('+plain(q)+')':'')}}
+function axMenu(on){$('#axm').hidden=!on;$('#axh').setAttribute('aria-expanded',!!on);if(on)axThumbs();else if(!$('#nmf').hidden)nameEdit(false)}
+const axStep=d=>axPick((AX.cur+d+AX.list.length)%AX.list.length),holder=im=>{AI=im;ready=!!(im&&im.naturalWidth)};
+function axStrip(){strip.innerHTML='';AX.list.forEach((q,i)=>{const b=document.createElement('button');b.innerHTML='<canvas width="152" height="96"></canvas><span></span>';b.onclick=()=>axPick(i);strip.append(b)});nameEdit(false)}
+function axPick(i){AX.cur=i;const q=AX.list[i];SHEET=null;holder(null);if(q.img){SHEET={x:q.x,y:q.y,px:q.px};const im=new Image();im.onload=()=>{if(AX.state!=='on'||AX.list[AX.cur]!==q)return;holder(im);annex()};im.src=q.img}else{const c=$('#ac');c.width=c.width||1;axPaint()}nameEdit(false);axMenu(false);axShow()}
+// small pictures of the chosen plot, only while the menu is open
+function axThumbs(){if(AX.state!=='on'||$('#axm').hidden)return;[...strip.children].forEach((b,i)=>{b.setAttribute('aria-pressed',i===AX.cur);const c=b.firstChild,q=AX.list[i];if(!q.small)return;const im=q.th=q.th||new Image(),go=()=>{const p=D.plots[id],xs=p.plot.map(v=>v[0]),ys=p.plot.map(v=>v[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),s=Math.min(152/(x1-x0+6),96/(y1-y0+6)),g=c.getContext('2d'),z=q.spx,w=152/s*z,h=96/s*z;g.fillStyle='#fff';g.fillRect(0,0,152,96);g.drawImage(im,((x0+x1)/2+p.o[0]-q.x)*z-w/2,(p.o[1]-(y0+y1)/2-q.y)*z-h/2,w,h,0,0,152,96)};im.onload=go;if(!im.src)im.src=q.small;else if(im.complete)go()})}
+const TXT={none:()=>'<h3>נספח הבינוי של התוכנית</h3><p>בוחרים את קובץ ה־PDF של הנספח, והכלי מוצא לבד את המגרשים בגיליונות. אם יש כמה קבצים, אפשר לבחור את כולם יחד.</p><button class="go main" data-x="file">בחירת קובץ PDF</button><p class="s">הקובץ לא נשלח לשום מקום. הקריאה נעשית במחשב שלך.</p>',
+  read:()=>'<h3>קורא את הנספח</h3><progress id="rp"></progress><p id="rs" role="status"></p><button class="go" data-x="stop">ביטול</button><p class="s">'+(AX.files.some(f=>f.size>2e7)?'הקובץ כבד והקריאה יכולה לקחת יותר מדקה. אם הדפדפן נתקע, מרעננים את הדף.':'קובץ כבד יכול לקחת עד דקה. אפשר להמשיך לעבוד בינתיים.')+'</p>',
+  miss:()=>'<h3>המגרשים לא נמצאו בנספח</h3><p>הכלי לא מצא התאמה בטוחה, ולכן לא מציג מיקום משוער. אפשר לסמן שתי פינות על המפה ועל הנספח, והכלי ישלים את השאר.</p><button class="go main" data-x="two">סימון שתי פינות</button> <button class="go" data-x="file">בחירת קובץ אחר</button><p class="s">זה קורה בעיקר בנספח סרוק, כשהגיליון הודפס מוקטן, או כשנבחר קובץ של תוכנית אחרת.</p>',
+  err:()=>'<h3>הנספח לא נקרא</h3><p>'+esc1(AX.err)+'</p><button class="go main" data-x="file">בחירת קובץ אחר</button>'};
+function axShow(){
+  const c=!SHEET&&CROP[id],on=LIVE?AX.state==='on':!!SHEET;$('#ai').hidden=$('#at').hidden=!c;if(c){$('#ai').src=c.img;$('#at').textContent=c.text}
+  $('#load').hidden=!LIVE||on;$('#axt').hidden=LIVE&&!on;$('#ac').hidden=!on;$('#ov').hidden=!on;$('#axc').hidden=LIVE;$('#axh').hidden=!LIVE;$('#axp').hidden=$('#axq').hidden=strip.hidden=!LIVE||AX.list.length<2;if(!LIVE){$('#axo').hidden=true;return}
+  if(!on){axMenu(false);$('#axo').hidden=true;document.querySelectorAll('#ax .fit').forEach(b=>{b.hidden=true});if(AX.drawn!==AX.state){$('#load').innerHTML=TXT[AX.state]();AX.drawn=AX.state}return}
+  AX.drawn='';const q=AX.list[AX.cur],t=q.err?'לא הצלחנו לצייר את הגיליון הזה':!q.img?'מצייר את הגיליון…':q.no.includes(id)?`מגרש ${id} לא נמצא בגיליון הזה`:q.manual&&!q.tight?'המיקום לפי הסימון שלך בלבד, וייתכן פער של מטר או שניים':'';$('#axo').hidden=!t;$('#axo').textContent=t;$('#axn').textContent=AX.note;axThumbs();annex()}
+// a plot that is not on the shown sheet: move to a sheet that has it
+function axPlot(){if(LIVE&&AX.state==='on'&&AX.list[AX.cur].no.includes(id)){const i=AX.list.findIndex(q=>!q.no.includes(id));if(i>=0)return axPick(i)}axShow()}
+function axSet(s){AX.state=s;if(s!=='on'){SHEET=null;holder(null)}AX.drawn='';axShow()}
+// the worker, one question at a time per id
+let wk=null,wid=0;const wait=new Map(),wkEnd=()=>{if(wk)wk.terminate();wk=null;wait.forEach(w=>w.no(Error('stopped')));wait.clear()};
+function ask(m,move){if(!wk){wk=new Worker('annex_work.js');wk.onmessage=e=>{const w=wait.get(e.data.id);wait.delete(e.data.id);if(w)e.data.error?w.no(Error(e.data.error)):w.ok(e.data)};wk.onerror=e=>{const all=[...wait.values()];wait.clear();wk=null;all.forEach(w=>w.no(Error(e.message||'worker')))}}return new Promise((ok,no)=>{m.id=++wid;wait.set(m.id,{ok,no});wk.postMessage(m,move||[])})}
+const docs=new Map(),docOf=f=>{if(!docs.has(f))docs.set(f,AnnexRead.open(AX.files[f]));return docs.get(f)},shut=()=>{docs.forEach(d=>d.then(x=>x.close()).catch(()=>{}));docs.clear()};
+function axStop(){AX.run++;wkEnd();shut();AX.list.forEach(q=>[q.img,q.small].forEach(u=>u&&URL.revokeObjectURL(u)));AX.list=[];AX.pages=[];AX.cur=0;AX.note='';AX.err=''}
+async function axRead(files){
+  files=[...files].sort((a,b)=>a.name.localeCompare(b.name,'he',{numeric:true}));if(!files.length)return;axStop();const run=AX.run,live=()=>run===AX.run;AX.files=files;axSet('read');const say=(t,v,m)=>{$('#rs').textContent=t;if(m){$('#rp').max=m;$('#rp').value=v}};
+  const found=[],bad=[],lost=[];
+  try{
+    say('פותח את הקובץ');await ask({do:'start',geo:PLAN_GEO,x0:PLAN_MAP.x0,y1:PLAN_MAP.y1});
+    for(let f=0;f<files.length;f++){let d=null;try{d=await docOf(f)}catch(e){if(!live())return;console.error(e);bad.push(files[f].name+(e&&e.name==='PasswordException'?' (נעול בסיסמה)':''));docs.delete(f);continue}if(!live())return;for(let i=1;i<=d.n;i++)AX.pages.push({file:f,fp:i,page:AX.pages.length+1,key:f+'|'+i})}
+    for(const[n,P]of AX.pages.entries()){
+      say(`מחפש את המגרשים בגיליון ${n+1} מתוך ${AX.pages.length}`,n,AX.pages.length);
+      try{const d=await docOf(P.file),L=await d.lines(P.fp);if(!live())return;P.w=L.w;P.h=L.h;d.free(P.fp);const r=await ask({do:'find',key:P.key,seg:L.seg,w:L.w,h:L.h},[L.seg.buffer]);if(!live())return;
+        const c=q=>[q.A[0]*D.w/2+q.A[1]*D.h/2+q.A[2],q.A[3]*D.w/2+q.A[4]*D.h/2+q.A[5]];r.list.sort((a,b)=>{const p=c(a),q=c(b);return Math.abs(p[1]-q[1])>P.h*.12?p[1]-q[1]:q[0]-p[0]}); // as read: rows from the top, right to left
+        r.list.forEach((q,i)=>found.push({...P,...q,d:i+1,many:r.list.length>1}));if(!r.list.length)lost.push(P.page)}
+      catch(e){if(!live())return;console.error(e);if(!wk)throw e;lost.push(P.page)}}
+  }catch(e){if(!live())return;console.error(e);AX.err='משהו השתבש בקריאה. אפשר לנסות שוב, או לבחור קובץ אחר.';shut();return axSet('err')}
+  if(!AX.pages.length){AX.err='הקובץ לא נפתח: '+bad.join(', ')+'. צריך קובץ PDF תקין ובלי סיסמה.';shut();return axSet('err')}
+  // a small key map of the plan beside real drawings is not shown, unless it is the only place of some plot
+  const fine=Math.min(...found.map(q=>q.scale)),real=found.filter(q=>q.scale<=3*fine),only=real.length?real[0].no.filter(n=>real.every(q=>q.no.includes(n))):[],keep=found.filter(q=>real.includes(q)||only.some(n=>!q.no.includes(n))),small=[...new Set(found.filter(q=>!keep.includes(q)).map(q=>q.page))].filter(n=>!keep.some(q=>q.page===n));
+  const nums=a=>(a.length>1?'בגיליונות ':'בגיליון ')+a.join(', ');AX.note=[small.length?nums(small)+' יש רק מפה קטנה של התוכנית, ולכן לא מוצג ציור משם.':'',lost.length&&keep.length?'המגרשים לא נמצאו '+nums(lost)+'.':'',bad.length?'לא נפתח: '+bad.join(', ')+'.':''].filter(Boolean).join(' ');
+  if(!keep.length){shut();return axSet('miss')}
+  keep.forEach(q=>{q.many=keep.some(o=>o!==q&&o.page===q.page)});AX.list=keep;AX.cur=0;AX.state='on';axStrip();const i=keep.findIndex(q=>!q.no.includes(id));axPick(Math.max(0,i))}
+// draws the sheets one by one, the shown one first
+const blob=c=>new Promise((ok,no)=>c.toBlob(b=>b?ok(URL.createObjectURL(b)):no(Error('picture')),'image/jpeg',.86));let painting=-1; // the run that is drawing: a drawing cut off by a new file may never answer, and must not block the next one
+async function axPaint(){
+  if(painting===AX.run)return;const run=painting=AX.run,live=()=>run===AX.run,todo=q=>q&&!q.img&&!q.err;
+  for(;;){const q=todo(AX.list[AX.cur])?AX.list[AX.cur]:AX.list.find(todo);if(!q||!live())break;
+    try{const d=await docOf(q.file),s=AnnexRead.shot(q.A,D.w,D.h,q,20,24e6),c=await d.paint(q.fp,s.m,s.W,s.H);if(!live())break;const k=Math.min(1,1400/Math.max(s.W,s.H)),t=document.createElement('canvas');t.width=Math.max(1,Math.round(s.W*k));t.height=Math.max(1,Math.round(s.H*k));t.getContext('2d').drawImage(c,0,0,t.width,t.height);const small=await blob(t),img=await blob(c);c.width=t.width=0;if(!live()){URL.revokeObjectURL(img);URL.revokeObjectURL(small);break}
+      Object.assign(q,{x:s.x,y:s.y,px:s.px,spx:s.px*k,small,img});if(!AX.list.some(o=>todo(o)&&o.key===q.key))d.free(q.fp)}
+    catch(e){if(!live())break;console.error(e);q.err=true}
+    if(AX.list[AX.cur]===q){const open=!$('#axm').hidden,edit=!$('#nmf').hidden;if(open||edit){const v=$('#nmi').value;axPick(AX.cur);axMenu(true);if(edit){nameEdit(true);$('#nmi').value=v}}else axPick(AX.cur)}else axThumbs()}
+  if(live()){painting=-1;shut()}}
+$('#ax').addEventListener('click',e=>{const x=e.target.dataset&&e.target.dataset.x;if(x==='file')$('#axf').click();if(x==='stop'){axStop();axSet('none')}if(x==='two'){axMenu(false);tpOpen()}});
+$('#axf').onchange=()=>{const f=[...$('#axf').files];$('#axf').value='';axRead(f)};
+$('#axh').onclick=()=>axMenu($('#axm').hidden);$('#axp').onclick=()=>axStep(-1);$('#axq').onclick=()=>axStep(1);$('#ac').addEventListener('pointerdown',()=>axMenu(false));
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('#tp').hidden)tpClose();else if(!$('#axm').hidden){axMenu(false);$('#axh').focus()}});
+$('#nme').onclick=()=>nameEdit(true);$('#nmx').onclick=()=>nameEdit(false);$('#nmf').onsubmit=e=>{e.preventDefault();rename(AX.list[AX.cur],$('#nmi').value)};
+$('#nmf').addEventListener('click',e=>{const v=e.target.dataset&&e.target.dataset.v;if(v)rename(AX.list[AX.cur],v)});$('#nmi').addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();nameEdit(false)}});
+// ---- two matching corners: a = plan map (metres, x right, y down), b = the sheet (mm). A click on the sheet counts only when it is close enough to be exact
+const NEAR=5.5,TP={a:[],b:[],v:null,A:null,page:null,run:0,px:0,say:'',base:null,tile:null,task:null,doc:null,fix:null},rings=D.map.flatMap(f=>f.r),corners=rings.flat();
+const turn=()=>TP.A||TP.busy||!TP.base?'':TP.a.length>TP.b.length?'b':'a',tpS=(c,v)=>Math.min(c.clientWidth/v.w,c.clientHeight/v.h)*v.k,fitB=()=>Object.assign(TP.v.b,{k:1,x:TP.page.w/2,y:TP.page.h/2});
+function tpOpen(){const q=AX.state==='on'?AX.list[AX.cur]:null;TP.fix=q;$('#tp').hidden=false;const s=$('#tpg');s.innerHTML='';AX.pages.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent='גיליון '+p.page;o.title=AX.files[p.file].name;s.append(o)});s.hidden=AX.pages.length<2;const i=Math.max(0,q?AX.pages.findIndex(p=>p.key===q.key):0);s.value=i;tpLoad(i);$('#tpx').focus()}
+function tpDrop(){TP.run++;clearTimeout(TP.timer);if(TP.task)TP.task.cancel();TP.task=null;if(TP.doc)TP.doc.then(d=>d.close()).catch(()=>{});TP.doc=null;TP.base=TP.tile=null}
+function tpClose(){tpDrop();$('#tp').hidden=true}
+function tpReset(){TP.a=[];TP.b=[];TP.A=null;TP.busy=false;TP.say=''}
+async function tpLoad(i){tpDrop();tpReset();const run=TP.run,live=()=>run===TP.run,P=AX.pages[i];TP.page=P;TP.v={a:{k:1,x:D.w/2,y:D.h/2,w:D.w*1.08,h:D.h*1.08},b:{k:1,x:1,y:1,w:P.w||1,h:P.h||1}};tpDraw();
+  try{TP.doc=AnnexRead.open(AX.files[P.file]);const d=await TP.doc,z=await d.size(P.fp);if(!live())return;Object.assign(P,z);Object.assign(TP.v.b,{w:z.w,h:z.h});const s=Math.min(2600/z.w,2600/z.h,4),c=await d.paint(P.fp,[s,0,0,s,0,0],Math.round(z.w*s),Math.round(z.h*s),t=>{TP.task=t});if(!live())return;TP.task=null;TP.base={c,s};fitB()}catch(e){if(!live())return;console.error(e);TP.say='לא הצלחנו לצייר את הגיליון הזה. אפשר לבחור גיליון אחר.'}
+  tpDraw()}
+// a sharp picture of the visible part, a moment after the view stops moving
+function tpSharp(){clearTimeout(TP.timer);const c=$('#tpb'),v=TP.v.b,r=Math.min(window.devicePixelRatio||1,2),s=tpS(c,v)*r;if(!TP.base||s<=TP.base.s*1.15)return;TP.timer=setTimeout(async()=>{const run=TP.run,W=Math.round(c.clientWidth*r),H=Math.round(c.clientHeight*r),x=v.x-W/2/s,y=v.y-H/2/s,t0=TP.tile;if(t0&&t0.x===x&&t0.y===y&&t0.s===s)return;if(TP.task)TP.task.cancel();let mine=null;try{const k=await(await TP.doc).paint(TP.page.fp,[s,0,0,s,-x*s,-y*s],W,H,t=>{TP.task=mine=t});if(run!==TP.run)return;if(TP.task===mine)TP.task=null;TP.tile={c:k,x,y,s};tpDraw(true)}catch(e){/* cancelled by a newer view */}},220)}
+function tpDraw(still){if($('#tp').hidden)return;const t=turn(),N=Math.min(TP.a.length,TP.b.length)+1,near=TP.base&&tpS($('#tpb'),TP.v.b)>=NEAR;
+  $('#tph').textContent=TP.busy?'מתאים לקווי הנספח…':TP.A?'הקווים האדומים יושבים על הנספח?':!TP.base?(TP.say?'הגיליון לא נטען':'טוען את הגיליון…'):t==='a'?`פינה ${N} מתוך 2: לוחצים עליה במפת התוכנית`:!near?`פינה ${N} מתוך 2: לוחצים על אותה פינה בנספח. הלחיצה הראשונה מתקרבת`:`פינה ${N} מתוך 2: עכשיו לוחצים בדיוק על הפינה בנספח`;
+  $('#tpp').textContent=TP.say||(TP.A?'אם כן, מאשרים. אם לא, מסמנים מחדש.':'כדאי לבחור שתי פינות רחוקות זו מזו. גלגלת מקרבת, גרירה מזיזה.');
+  $('#tpy').hidden=!TP.A;$('#tpr').hidden=!TP.a.length||TP.busy;['a','b'].forEach(n=>$('#tp'+n).parentNode.classList[t===n?'add':'remove']('now'));
+  for(const n of['a','b']){const c=$('#tp'+n),v=TP.v[n],W=c.clientWidth,H=c.clientHeight;if(!W||!H)continue;const r=Math.min(window.devicePixelRatio||1,2),g=c.getContext('2d'),s=tpS(c,v)*r;c.width=Math.round(W*r);c.height=Math.round(H*r);const X=x=>c.width/2+(x-v.x)*s,Y=y=>c.height/2+(y-v.y)*s;g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+    const path=(R,f)=>{g.beginPath();R.forEach(q=>{q.forEach((p,i)=>{const z=f?f(p):p;g[i?'lineTo':'moveTo'](X(z[0]),Y(z[1]))});g.closePath()})};
+    if(n==='a'){path(rings);g.fillStyle='#f3f5f7';g.fill('evenodd');g.strokeStyle='#3b4a58';g.lineWidth=1.2*r;g.stroke();path(D.map.filter(f=>f.n===id).flatMap(f=>f.r));g.strokeStyle='#17232f';g.lineWidth=3*r;g.stroke();g.font=`600 ${13*r}px Segoe UI,Arial`;g.textAlign='center';g.fillStyle='#17232f';labels.filter(l=>l.w*s>30*r&&l.h*s>17*r).forEach(l=>g.fillText(l.n,X(l.c[0]),Y(l.c[1])))}
+    else if(TP.base){g.imageSmoothingQuality='high';g.drawImage(TP.base.c,X(0),Y(0),TP.page.w*s,TP.page.h*s);const q=TP.tile;if(q&&q.s>=s*.6)g.drawImage(q.c,X(q.x),Y(q.y),q.c.width/q.s*s,q.c.height/q.s*s);if(TP.A){const A=TP.A;path(rings,p=>[A[0]*p[0]+A[1]*p[1]+A[2],A[3]*p[0]+A[4]*p[1]+A[5]]);g.strokeStyle='#e00000';g.lineWidth=1.8*r;g.stroke()}if(!still)tpSharp()}
+    TP[n].forEach((p,i)=>{const x=X(p[0]),y=Y(p[1]);g.beginPath();g.arc(x,y,9*r,0,7);g.strokeStyle='#fff';g.lineWidth=5*r;g.stroke();g.strokeStyle='#e00000';g.lineWidth=2.5*r;g.stroke();g.beginPath();g.arc(x,y,1.8*r,0,7);g.fillStyle='#e00000';g.fill();g.font=`700 ${15*r}px Segoe UI,Arial`;g.textAlign='center';g.strokeStyle='#fff';g.lineWidth=4*r;g.strokeText(i+1,x,y-14*r);g.fillText(i+1,x,y-14*r)})}}
+async function tpPut(n,x,y){
+  if(turn()!==n)return;const v=TP.v[n],s=tpS($('#tp'+n),v);TP.say='';
+  if(n==='a'){let m=1e9,w=null;corners.forEach(p=>{const d=Math.hypot(p[0]-x,p[1]-y);if(d<m){m=d;w=p}});const o=TP.a[0];if(m*s>18)TP.say='לוחצים קרוב יותר לפינה של מגרש.';else if(o&&Math.hypot(o[0]-w[0],o[1]-w[1])<Math.min(60,Math.min(D.w,D.h)*.15))TP.say='הפינה קרובה מדי לראשונה. בוחרים פינה רחוקה יותר.';else TP.a.push(w);return tpDraw()}
+  if(s<NEAR){v.k*=1.15*NEAR/s;v.x=x;v.y=y;return tpDraw()}
+  if(x<0||y<0||x>TP.page.w||y>TP.page.h)return;TP.b.push([x,y]);TP.px=Math.max(TP.b.length>1?TP.px:0,1/s);if(TP.b.length<2){fitB();return tpDraw()}
+  const run=TP.run,a=TP.a.slice(),b=TP.b.slice();TP.busy=true;fitB();tpDraw();let r=null;try{r=await ask({do:'two',key:TP.page.key,a,b,px:TP.px})}catch(e){console.error(e)}if(run!==TP.run||TP.b.length<2||TP.b[1]!==b[1])return;TP.busy=false;
+  if(!r||r.bad){tpReset();TP.say='הפינות לא מתאימות זו לזו. מתחילים מחדש.'}else{TP.A=r.A;TP.r=r;TP.say=r.tight?'':'לא נמצאו בנספח קווים שמתאימים לסימון, אז המיקום הוא לפי הלחיצות בלבד. אם הקווים לא יושבים על הציור, מסמנים מחדש.';const u=corners.map(p=>[r.A[0]*p[0]+r.A[1]*p[1]+r.A[2],r.A[3]*p[0]+r.A[4]*p[1]+r.A[5]]),lo=i=>Math.min(...u.map(p=>p[i])),hi=i=>Math.max(...u.map(p=>p[i])),w=hi(0)-lo(0),h=hi(1)-lo(1);Object.assign(TP.v.b,{k:Math.max(1,.9*Math.min(TP.page.w/w,TP.page.h/h)),x:(lo(0)+hi(0))/2,y:(lo(1)+hi(1))/2})}
+  tpDraw()}
+['a','b'].forEach(n=>{const c=$('#tp'+n);let g=null;const at=e=>{const b=c.getBoundingClientRect(),v=TP.v[n],s=tpS(c,v);return[v.x+(e.clientX-b.left-b.width/2)/s,v.y+(e.clientY-b.top-b.height/2)/s]};
+  c.addEventListener('wheel',e=>{e.preventDefault();const v=TP.v[n],p=at(e),s1=tpS(c,v)/v.k,top=n==='a'?14:Math.max(14,14/s1),k=Math.max(1,Math.min(top,v.k*Math.exp(-e.deltaY*(e.deltaMode?.05:.0015)))),q=v.k/k;v.x=p[0]+(v.x-p[0])*q;v.y=p[1]+(v.y-p[1])*q;v.k=k;if(k===1){if(n==='b')fitB();else{v.x=D.w/2;v.y=D.h/2}}tpDraw()},{passive:false});
+  c.addEventListener('pointerdown',e=>{g={x:e.clientX,y:e.clientY,m:false};c.setPointerCapture(e.pointerId)});
+  c.addEventListener('pointermove',e=>{if(!g)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!g.m&&Math.hypot(dx,dy)<5)return;g.m=true;const v=TP.v[n],s=tpS(c,v);v.x-=dx/s;v.y-=dy/s;g.x=e.clientX;g.y=e.clientY;tpDraw()});
+  c.addEventListener('pointerup',e=>{const q=g;g=null;if(q&&!q.m)tpPut(n,...at(e))});c.addEventListener('pointercancel',()=>{g=null})});
+$('#tpx').onclick=tpClose;$('#tpr').onclick=()=>{tpReset();if(TP.base)fitB();tpDraw()};$('#tpg').onchange=()=>tpLoad(+$('#tpg').value);
+// the marked place replaces the wrong one on the same sheet, or joins the list
+$('#tpy').onclick=()=>{const P=TP.page,r=TP.r,old=TP.fix&&TP.fix.key===P.key?AX.list.indexOf(TP.fix):-1,used=AX.list.filter(q=>q.key===P.key).map(q=>q.d),q={...P,A:r.A,scale:r.scale,no:r.no,tight:r.tight,manual:true,d:old>=0?TP.fix.d:Math.max(0,...used)+1};tpClose();if(old>=0){[TP.fix.img,TP.fix.small].forEach(u=>u&&URL.revokeObjectURL(u));AX.list[old]=q}else{AX.list.push(q);AX.list.sort((a,b)=>a.page-b.page||a.d-b.d)}AX.list.forEach(o=>{o.many=AX.list.some(z=>z!==o&&z.page===o.page)});AX.state='on';AX.cur=AX.list.indexOf(q);axStrip();axPick(AX.cur)};
+addEventListener('resize',()=>tpDraw());
+const annexOf=()=>LIVE||SHEET||CROP[id];
 function mode(m){want=m;if(m==='ax'&&!annexOf())m='none';const v=$('#view');v.dataset.m=m;v.className='';document.querySelectorAll('[data-big]').forEach(b=>b.textContent='הגדלה');document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));zoomed();redraw()}
 document.querySelectorAll('[data-big]').forEach(b=>b.onclick=()=>{const v=$('#view'),on=v.className!=='big1';v.className=on?'big1':'';b.textContent=on?'חזרה להדמיה לצד':'הגדלה';zoomed();redraw()});
 document.querySelectorAll('#mode button').forEach(b=>{b.onclick=()=>mode(b.dataset.m)});$('#oc').onchange=annex;
@@ -284,7 +391,7 @@ function inspectDo(d){
   if(q==='x')inspect();else if(q==='all')inspect(null);else if(q==='open')inspect(+d.u);else if(q==='unit')inspect(u.id);else if(q==='floor')inspect(u.id,+d.l);
   else{const t=u.floors[i+(q==='up'?1:-1)];if(t)inspect(u.id,t.level);const b=$(`#pane [data-q="${q}"]`);if(b&&b.focus)b.focus()} // keep the keyboard on the same button
 }
-function setAlt(i,fromPick){alt=i;X.m=null;if(X.sel)X.sel={u:null,l:null};const p=D.plots[id];document.querySelectorAll('#alts button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));free(scene);scene=null;tags.forEach(l=>l.el.remove());tags=[];if(!p.alts[i]){pane();$('#ct').textContent='';$('#psvg').innerHTML='';$('#fkey').innerHTML='';$('#ftext').textContent='';$('#fcap').textContent='';return}X.m=IN.make(p.alts[i].raw);scene=build(p,p.alts[i],X.m);paint();tags=limits(p).map(l=>{const e=document.createElement('span');e.className='limit';e.textContent=l.v+" מ' מעל פני הים";e.style.background=hex(l.color);$('#stage').append(e);return{el:e,z:l.z}});pane();$('#ct').textContent='הדמיה: '+p.alts[i].t;$('#on').textContent='להציג כאן את הבניינים מההדמיה: '+p.alts[i].t;annex();floorPlan();if(!fromPick)redraw()}
+function setAlt(i,fromPick){alt=i;X.m=null;if(X.sel)X.sel={u:null,l:null};const p=D.plots[id];document.querySelectorAll('#alts button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));free(scene);scene=null;tags.forEach(l=>l.el.remove());tags=[];if(!p.alts[i]){pane();$('#ct').textContent='';$('#psvg').innerHTML='';$('#fkey').innerHTML='';$('#ftext').textContent='';$('#fcap').textContent='';return}X.m=IN.make(p.alts[i].raw);scene=build(p,p.alts[i],X.m);paint();tags=limits(p).map(l=>{const e=document.createElement('span');e.className='limit';e.textContent=l.v+" מ' מעל פני הים";e.style.background=hex(l.color);$('#stage').append(e);return{el:e,z:l.z}});pane();$('#ct').textContent='הדמיה: '+p.alts[i].t;$('#ov').title='להציג כאן את הבניינים מההדמיה: '+p.alts[i].t;annex();floorPlan();if(!fromPick)redraw()}
 function pick(k,keep,key){
   id=k;if(!keep){Z.k=1;Z.x=Z.y=null}const p=D.plots[id]=calc(id);status(id,best(p));const n=p.alts.filter(a=>a.st!=='bad').length;$('#sel').value=id;drawMap();mapShow();
   $('#lead').textContent=`מגרש ${id}: `+(!p.alts.length?'אין חלופה אפשרית':n===p.alts.length?'הזכויות נכנסות בכל החלופות':n?`הזכויות נכנסות ב־${n} מתוך ${p.alts.length} חלופות`:'הזכויות לא נכנסות באף חלופה');
@@ -292,12 +399,12 @@ function pick(k,keep,key){
   $('#key').innerHTML=Object.entries(p.uses).filter(u=>u[1]).map(u=>`<span><i style="background:${hex(COL[u[0]])}"></i>${USE[u[0]]}</span>`).join('')+'<span><i style="background:#d01c2b"></i>חריגה מהמותר</span><span><i style="background:#cfe2f4;border:1px solid #3f8fd6"></i>הנפח המותר</span>';
   $('#alts').innerHTML='';p.alts.forEach((a,i)=>{const b=document.createElement('button');b.innerHTML=`<canvas aria-hidden="true"></canvas><span>${a.t}<em class="st ${a.st}" style="font-style:normal">${ST[a.st]}</em></span>`;b.onclick=()=>setAlt(i);$('#alts').append(b)});
   $('#tm').hidden=!p.base;$('#tv').hidden=!limits(p).length;$('#tk').hidden=!(Engine.RULES.mamak&&p.units&&p.uses.res);$('#tk').textContent=`ממ"ק במקום ממ"ד (+${fmt(Engine.RULES.mamak*p.units)} מ"ר)`;$('#tk').setAttribute('aria-pressed',!!A.mamak);document.querySelectorAll('#mode button').forEach(b=>{if(b.dataset.m==='ax')b.hidden=!annexOf()});
-  {const c=!SHEET&&CROP[id];$('#ai').hidden=$('#at').hidden=!c;$('#ac').hidden=$('#ov').hidden=!SHEET;if(c){$('#ai').src=c.img;$('#at').textContent=c.text}}
+  axPlot();
   if(typeof BINUI!=='undefined')BINUI.onPlot(id);badge();$('#tb').hidden=!p.alts.some(a=>a.raw.balconies);const j=key?p.alts.findIndex(a=>a.raw.key===key):-1,i=j<0?p.alts.findIndex(a=>a.st===best(p)):j;setAlt(Math.max(0,i),true);const c=cam.position.clone();look(false);thumbs(p);if(keep){cam.position.copy(c);cam.lookAt(tg);if(ctl)ctl.update()}if((want==='ax'&&!annexOf()?'none':want)===$('#view').dataset.m)zoomed();else mode(want);
 }
 try{R=new THREE.WebGLRenderer({canvas:$('#cv'),antialias:true,alpha:true,preserveDrawingBuffer:true});ctl=new THREE.OrbitControls(cam,$('#cv'));ctl.target=tg;ctl.enablePan=false;ctl.maxPolarAngle=Math.PI/2-.03;ctl.minDistance=40;ctl.maxDistance=1500;ctl.addEventListener('change',redraw)}catch(e){$('#nogl').hidden=false}
 $('#tb').onclick=()=>{balc=!balc;$('#tb').setAttribute('aria-pressed',balc);floorPlan();redraw()};$('#tm').onclick=()=>{cellar=!cellar;$('#tm').setAttribute('aria-pressed',cellar);pane();redraw()};
 $('#tv').onclick=()=>{showLim=!showLim;$('#tv').setAttribute('aria-pressed',showLim);redraw()};$('#tk').onclick=()=>{A.mamak=!A.mamak;again()};
 $('#t3').onclick=()=>look(false);$('#tt').onclick=()=>look(true);addEventListener('resize',()=>{redraw();zoomed()});mode('none');pick(id);rest();
-window.__app={X,inspect,clickAt,cam,ts:()=>TS,cl:()=>CL,U,takDo,by:v=>{by=v;drawMap()},M,drawMap,Z,A:()=>A,set:(n,v)=>{A[n]=v;again()},D,scene:()=>scene,mode,pick,setAlt,alt:()=>alt,id:()=>id,tab:t=>{tab=t;pane()}};
+window.__app={AX,TP,axRead,axPick,tpPut,tpS,corners,sheet:()=>SHEET,X,inspect,clickAt,cam,ts:()=>TS,cl:()=>CL,U,takDo,by:v=>{by=v;drawMap()},M,drawMap,Z,A:()=>A,set:(n,v)=>{A[n]=v;again()},D,scene:()=>scene,mode,pick,setAlt,alt:()=>alt,id:()=>id,tab:t=>{tab=t;pane()}};
 })();

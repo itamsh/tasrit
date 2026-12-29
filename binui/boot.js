@@ -19,7 +19,7 @@ var BINUI = (function () {
     const api = { plan: load, plot: q.get('plot'), onPlot(id) { try { history.replaceState(null, '', '?load=' + encodeURIComponent(load) + '&plot=' + encodeURIComponent(id)); } catch (e) { /* embedded */ } } };
     const at = +q.get('at') || 0, until = Date.now() + 15000; if (at) $('#lead').textContent = 'טוען את התוכנית…';
     const gone = () => stop('התוכנית לא שמורה בדפדפן הזה', 'פותחים אותה בתצוגת התשריטים, עם טבלה 5, ולוחצים על "הדמיית בינוי".');
-    const start = pack => run(['lib/clipper.js', 'lib/three.js', 'engine.js', 'inspect.js', 'import.js', 'takanon.js', 'checklist.js', 'questions.js'], () => {
+    const start = pack => run(['lib/clipper.js', 'lib/three.js', 'engine.js', 'inspect.js', 'import.js', 'takanon.js', 'checklist.js', 'questions.js', 'annex_read.js'], () => {
       let d; try { d = BinuiImport.convert(pack); } catch (e) { console.error(e); return stop('לא הצלחנו לקרוא את התוכנית', 'אפשר לנסות לטעון אותה מחדש בתצוגת התשריטים.'); }
       const by = {}; d.skipped.forEach(s => { (by[s.why] = by[s.why] || []).push(s.n); });
       const out = Object.keys(by).map(w => 'לא נבדקו: ' + by[w].join(', ') + ' (' + w + ').');
@@ -30,7 +30,7 @@ var BINUI = (function () {
       const docs = []; try { (pack.docs || []).forEach(f => docs.push({ name: String(f.name || ''), href: URL.createObjectURL(f) })); } catch (e) { console.error(e); }
       const url = /^https:\/\/mavat\.iplan\.gov\.il\/SV4\/\d+\/\d+\/\d+/.test(pack.url || '') ? pack.url : '';
       window.PLAN_INFO = { read: false, docs, url, plan: d.plan, notes: BinuiImport.NOTES, missing: BinuiImport.MISSING, skipped: out };
-      window.PLAN_DATA = d; window.PLAN_MAP = d.map; window.GROUND_LEVEL = {}; window.ANNEX = {}; run(['app.js']);
+      window.PLAN_DATA = d; window.PLAN_MAP = d.map; window.PLAN_GEO = { plots: pack.plots.map(p => ({ n: p.n, g: p.g })), arcs: pack.arcs }; window.GROUND_LEVEL = {}; window.ANNEX = {}; run(['app.js']);
     });
     try {
       const o = indexedDB.open('binui_plans', 1); o.onupgradeneeded = () => o.result.createObjectStore('plans', { keyPath: 'key' }); o.onerror = gone;
