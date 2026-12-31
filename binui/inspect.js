@@ -41,7 +41,7 @@
     // core and corridor: the engine draws them for one typical floor only (same order as Engine.typicalFloor)
     if (raw.plan) {
       const here = pieces.filter(p => p.level === raw.plan.level && p.u === 'res' && p.area >= 35);
-      raw.plan.per.forEach((q, i) => { const p = here[i]; if (p && Math.abs(p.area - q.area) < .5) p.core = { core: q.core, homes: q.area - q.core }; });
+      raw.plan.per.forEach((q, i) => { const p = here[i]; if (p && Math.abs(p.area - q.area) < .5) p.core = { core: q.core, homes: q.area - q.core, fit: q.fit }; });
     }
     units.forEach(u => {
       const by = {}; u.pieces.forEach(p => (by[p.level] = by[p.level] || []).push(p));
@@ -55,7 +55,7 @@
     const homes = ps.filter(p => p.u === 'res'), f = { level, uses: tally(ps), area: ps.reduce((s, p) => s + p.area, 0), roof: ps.every(p => p.roof), over: ps.some(p => p.o), balc: balcony.filter(b => b.unit === u.id && b.level === level).reduce((s, b) => s + b.area, 0), core: null };
     // a floor with exactly the same shape as the typical one has the same core; any other floor was not divided by the engine
     const typ = homes.map(p => p.core ? p : !p.roof && level > 0 ? u.pieces.find(q => q.core && q.src === p.src && Math.abs(q.area - p.area) < .01) : null);
-    if (homes.length && typ.every(Boolean)) f.core = { core: typ.reduce((s, p) => s + p.core.core, 0), homes: typ.reduce((s, p) => s + p.core.homes, 0), same: !homes.every(p => p.core) };
+    if (homes.length && typ.every(Boolean)) f.core = { core: typ.reduce((s, p) => s + p.core.core, 0), homes: typ.reduce((s, p) => s + p.core.homes, 0), fit: typ.every(p => p.core.fit), same: !homes.every(p => p.core) };
     return f;
   }
   // floors that look the same become one row

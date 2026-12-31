@@ -5,7 +5,7 @@
   const S = 100;
 
   // Defaults the user may change. Everything the plan itself says is in RULES.
-  const DEFAULTS = { depth: 17, depthPub: 24, plateRes: 700, plateEmp: 1500, coreFabric: 65, coreTower: 130, hRes: 3.3, hEmp: 4, hGround: 4.5, hBase: 3.2, mamak: false };
+  const DEFAULTS = { depth: 17, depthPub: 24, plateRes: 700, plateEmp: 1500, coreFabric: 45, coreTower: 110, coreFloors: 10, hRes: 3.3, hEmp: 4, hGround: 4.5, hBase: 3.2, mamak: false };
   // תמל/ 3006, section 6.1 and table 5 notes
   const RULES = { garden: .1, fabricMax: 10, gapFF: 8, gapFT: 10, gapTT: 15, gapTTextraFrom: 25, front: 0.6, roof: 0.7, roofSetback: 3, podium: 2, aslMax: 190, aslCond: 120, frontPub: 0.6, podiumMust: true, balconyAll: false, balconyOut: true, balcony: 2, green: 99, mamak: 4, shared: 200, sharedPlots: [], small: 0.2, unitAvg: 82, storage: 8 };
   // another plan: start again from the values above, then apply that plan's own values (nothing carries over between plans)
@@ -648,87 +648,352 @@
     return a;
   }
 
-  // Common area of one home floor (stairs, lifts, lobby, corridor). Affects only the typical floor, never whether the rights fit.
-  // Towers have one core; fabric buildings one per ~550 m2 of floor (assumption). Homes get whatever depth is left, 4 to 11 m.
-  const FAB_PER_CORE = 550, coresOf = (type, ar) => type === 'fabric' ? Math.max(1, Math.round(ar / FAB_PER_CORE)) : 1;
-  function homeDepth(b, common) {
-    let lo = 4, hi = 11; for (let i = 0; i < 12; i++) { const d = (lo + hi) / 2; area(offset(b, -d)) > common ? lo = d : hi = d; } return (lo + hi) / 2;
+  // ---------- schematic typical floor: cores of a fixed size, homes around them. No rooms.
+  // Affects the drawing only, never whether the rights fit. Sizes were measured on building annexes: knowledge/צורת הגרעין - ממצאים.md
+  const FLAT = { facade: 6, front: 3, mostLarge: 8, reach: 8, miss: 1.5, apart: 3, wide: 9, compact: 35, perSmall: 4, perLarge: 6, most: 6, door: .9, hall: 1.5, longHall: 10, deep: 11, share: 1 / 3 };
+  // the size goes by the height of the building, not by its type; the slider changes the area, the proportions stay
+  function coreSize(floors, A) {
+    const big = floors > A.coreFloors, k = Math.sqrt(big ? A.coreTower / (11.5 * 9.5) : A.coreFabric / (7 * 6.5));
+    return { big, L: (big ? 11.5 : 7) * k, W: (big ? 9.5 : 6.5) * k };
   }
-  // schematic typical floor: a corridor/core band inside, homes along the facade. No rooms.
-  function typicalFloor(pl, a, A) {
+  // one core per 4 homes (per 6 above the height limit); a compact floor of up to 6 homes keeps one
+  const coresOf = (n, len, big) => !big && n <= FLAT.most && len <= FLAT.compact ? 1 : Math.max(1, Math.round(n / (big ? FLAT.perLarge : FLAT.perSmall)));
+  function longSide(ring) { // of the smallest rectangle around the building
+    let best = [1e9, 0]; ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 1) return; const u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], s = ring.map(p => p[0] * u[0] + p[1] * u[1]), t = ring.map(p => p[1] * u[0] - p[0] * u[1]);
+      const x = Math.max(...s) - Math.min(...s), y = Math.max(...t) - Math.min(...t); if (x * y < best[0]) best = [x * y, Math.max(x, y)];
+    }); return best[1];
+  }
+  const boxAt = (c, u, a, b) => [[-a, -b], [a, -b], [a, b], [-a, b]].map(([x, y]) => [c[0] + u[0] * x - u[1] * y, c[1] + u[1] * x + u[0] * y]); // counter-clockwise
+  const inBox = (p, k, m) => Math.abs((p[0] - k.c[0]) * k.u[0] + (p[1] - k.c[1]) * k.u[1]) <= k.a + m && Math.abs((p[1] - k.c[1]) * k.u[0] - (p[0] - k.c[0]) * k.u[1]) <= k.b + m;
+  const within = (p, b) => inside(p, b[0]) && !b.slice(1).some(h => inside(p, h));
+
+  // The facade as points about a metre apart. Every spot of the floor belongs to its nearest facade point, so party walls stand
+  // square to the facade and meet in the middle of the building. A home = a run of neighbouring points.
+  function facadeOf(b, neigh) {
+    const S = [], turn = [];
+    b.forEach((r0, ring) => {
+      const r = []; r0.forEach(p => { if (!r.length || Math.hypot(p[0] - r[r.length - 1][0], p[1] - r[r.length - 1][1]) > .05) r.push(p); }); while (r.length > 3 && Math.hypot(r[0][0] - r[r.length - 1][0], r[0][1] - r[r.length - 1][1]) <= .05) r.pop();
+      const n = r.length, from = S.length;
+      r.forEach((p, e) => {
+        const q = r[(e + 1) % n], z = r[(e + n - 1) % n], L = Math.hypot(q[0] - p[0], q[1] - p[1]), u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], w = Math.atan2(p[1] - z[1], p[0] - z[0]), k = Math.max(1, Math.round(L)), len = L / k;
+        let bend = Math.atan2(u[1], u[0]) - w; bend = Math.atan2(Math.sin(bend), Math.cos(bend));
+        for (let i = 0; i < k; i++) {
+          const m = [p[0] + u[0] * (i + .5) * len, p[1] + u[1] * (i + .5) * len], o = [m[0] + u[1] * .4, m[1] - u[0] * .4];
+          S.push({ p: m, u, v: [-u[1], u[0]], len, ring, edge: ring + '/' + e, bend: i ? 0 : Math.abs(bend), lit: !neigh.some(x => within(o, x)), deep: 0 });
+        }
+      });
+      turn.push([from, S.length]);
+    });
+    return { S, rings: turn };
+  }
+  function gridOf(b, S) { // sample spots of the floor, each with its nearest facade point and the nearest one on a facing wall
+    const xs = b[0].map(p => p[0]), ys = b[0].map(p => p[1]), g = Math.max(.8, Math.sqrt(area(b) / 1200)), x0 = Math.min(...xs), y0 = Math.min(...ys), P = [];
+    for (let x = x0 + g / 2; x < Math.max(...xs); x += g) for (let y = y0 + g / 2; y < Math.max(...ys); y += g) {
+      if (!within([x, y], b)) continue; let i0 = 0, d0 = 1e9;
+      for (let i = 0; i < S.length; i++) { const d = (S[i].p[0] - x) ** 2 + (S[i].p[1] - y) ** 2; if (d < d0) { d0 = d; i0 = i; } }
+      P.push({ 0: x, 1: y, own: i0, d: Math.sqrt(d0), far: -1 }); S[i0].deep = Math.max(S[i0].deep, Math.sqrt(d0));
+    }
+    const top = {}; S.forEach(s => { top[s.edge] = Math.max(top[s.edge] || 0, s.deep); }); S.forEach(s => { s.skew = top[s.edge] ? 1 - s.deep / top[s.edge] : 1; });
+    return { P, one: area(b) / Math.max(1, P.length) };
+  }
+  const facing = (a, b) => a.v[0] * b.v[0] + a.v[1] * b.v[1] < -.3;
+  function farOf(p, S, own, blocked) { let i0 = -1, d0 = 1e9; for (let i = 0; i < S.length; i++) if (!blocked[i] && facing(S[own], S[i])) { const d = (S[i].p[0] - p[0]) ** 2 + (S[i].p[1] - p[1]) ** 2; if (d < d0) { d0 = d; i0 = i; } } return i0; }
+
+  // k homes along the facade: cuts[] between points. Minimises uneven sizes, short facades, homes away from every core and slanted walls
+  function cutHomes(F, G, K, n, small, starts, quick) {
+    const { S } = F, N = S.length, blocked = S.map(s => K.some(k => inBox([s.p[0] + s.v[0] * .5, s.p[1] + s.v[1] * .5], k, 0))), w = new Float64Array(N), near = new Uint8Array(N);
+    G.P.forEach(p => { if (K.some(k => inBox(p, k, 0))) return; let i = p.own; if (blocked[i]) { if (p.far < 0 || blocked[p.far]) p.far = farOf(p, S, i, blocked); i = p.far; if (i < 0) return; } w[i] += G.one; if (K.some(k => inBox(p, k, .6 + Math.sqrt(G.one) / 2))) near[i] = 1; });
+    const seq = [], wall = [0]; // wall[j]: cost of a party wall before seq[j]; -1 = must be cut (a core or another ring lies between)
+    F.rings.forEach(([a, z], r) => {
+      const m = z - a; let s = -1; for (let i = 0; i < m && s < 0; i++) if (blocked[a + i] && !blocked[a + (i + 1) % m]) s = i + 1; const open = s < 0; if (open) s = starts[r] || 0;
+      let gap = true; for (let i = 0; i < m; i++) { const x = a + (s + i) % m, y = a + (s + i + m - 1) % m; if (blocked[x]) { gap = true; continue; } wall[seq.length] = gap ? -1 : S[x].bend > .5 ? 1e9 : Math.min(S[x].skew, S[y].skew) * 1.6 + (S[x].bend > .15 ? .2 : 0); seq.push(x); gap = false; }
+    });
+    const M = seq.length, cum = new Float64Array(M + 1); for (let i = 0; i < M; i++) cum[i + 1] = cum[i] + w[seq[i]];
+    if (quick) { // only the cost, for comparing places of cores: the number of homes is left free and a wrong number is charged
+      const one = cum[M] / n, c = new Float64Array(M + 1).fill(1e12), k = new Int16Array(M + 1); c[0] = 0;
+      for (let b = 1; b <= M; b++) {
+        if (b < M && wall[b] > 1e8) continue; let lit = 0, tch = 0; const end = b < M && wall[b] > 0 ? wall[b] : 0;
+        for (let a = b - 1; a >= 0; a--) {
+          const q = seq[a]; if (S[q].lit) lit += S[q].len; tch |= near[q]; const ar = cum[b] - cum[a]; if (ar > 2.2 * one) break;
+          if (!(wall[a] > 1e8) && ar > .3 * one) { const v = c[a] + end + (lit < FLAT.facade ? 4 + (FLAT.facade - lit) : 0) + (tch || !K.length ? 0 : FLAT.miss) + 8 * (ar / one - 1) ** 2; if (v < c[b]) { c[b] = v; k[b] = k[a] + 1; } }
+          if (wall[a] === -1) { if ((b === M || wall[b] === -1) && ar < .6 * one && c[a] + 2 < c[b]) { c[b] = c[a] + 2; k[b] = k[a]; } break; } // a bit of facade too short for a home joins its neighbour
+        }
+      }
+      return c[M] < 1e11 ? { cost: c[M] + 1.5 * Math.abs(k[M] - n) } : null;
+    }
+    const one = cum[M] / (n - .2 * small), W = small + 1, C = new Float64Array((n + 1) * W * (M + 1)).fill(1e12), from = new Int32Array(C.length).fill(-1), at = (h, s, i) => (h * W + s) * (M + 1) + i; C[0] = 0;
+    for (let b = 1; b <= M; b++) {
+      if (b < M && wall[b] > 1e8) continue; let lit = 0, tch = 0; const end = b < M && wall[b] > 0 ? wall[b] : 0;
+      const mid = cum[b] / one, slack = 2 + n * .12;
+      for (let a = b - 1; a >= 0; a--) {
+        lit += S[seq[a]].lit ? S[seq[a]].len : 0; tch |= near[seq[a]]; const ar = cum[b] - cum[a]; if (ar > 2.2 * one) break;
+        if (!(wall[a] > 1e8) && ar > .3 * one) {
+          const dark = lit < FLAT.facade ? 4 + (FLAT.facade - lit) : 0, base = end + dark + (tch || !K.length ? 0 : FLAT.miss), c0 = base + 8 * (ar / one - 1) ** 2, c1 = base + 8 * (ar / (.8 * one) - 1) ** 2;
+          for (let h = Math.max(1, Math.floor(mid - slack)); h <= Math.min(n, Math.ceil(mid + slack)); h++) for (let s = 0; s <= small; s++) {
+            const o = at(h, s, b), x = C[at(h - 1, s, a)] + c0; if (x < C[o]) { C[o] = x; from[o] = a * 2; }
+            if (s) { const y = C[at(h - 1, s - 1, a)] + c1; if (y < C[o]) { C[o] = y; from[o] = a * 2 + 1; } }
+          }
+        }
+        if (wall[a] === -1) {
+          if ((b === M || wall[b] === -1) && ar < .6 * one) for (let h = 0; h <= n; h++) for (let s = 0; s <= small; s++) { const o = at(h, s, b), x = C[at(h, s, a)] + 2; if (x < C[o]) { C[o] = x; from[o] = -2 - a; } }
+          break;
+        }
+      }
+    }
+    const best = C[at(n, small, M)]; if (best >= 1e11) return null;
+    const homes = [], sizes = []; for (let h = n, s = small, b = M; b > 0;) { const f = from[at(h, s, b)]; if (f < -1) { b = -2 - f; continue; } const a = f >> 1; h--; homes.unshift(seq.slice(a, b)); sizes.unshift(f & 1 ? .8 * one : one); if (f & 1) s--; b = a; }
+    return { cost: best, homes, sizes, blocked };
+  }
+
+  // Where cores may stand. Inside: on the middle line of the building, homes on all sides. In front of its long sides a home only
+  // passes by, so FLAT.front is small (measured 2.9-6.6 m). Against a wall: only when nothing inside is possible
+  const fitsIn = (b, k) => { const q = boxAt(k.c, k.u, k.a - .05, k.b - .05), t = q.concat(q.map((p, i) => [(p[0] + q[(i + 1) % 4][0]) / 2, (p[1] + q[(i + 1) % 4][1]) / 2])); return t.every(p => within(p, b)) && !b.some(r => r.some(p => inBox(p, k, -.06))); };
+  const apart = (k, o) => Math.hypot(o.c[0] - k.c[0], o.c[1] - k.c[1]) >= k.a + o.a + FLAT.apart;
+  function insideSpots(b, F, G, size) {
+    const out = [], { S } = F;
+    const gap = (k, v, w, h, side) => { let t = 40; for (const o of [-.9, 0, .9]) { let x = 0; while (x < t && within([k.c[0] + v[0] * (h + x + .25) + w[0] * o * side, k.c[1] + v[1] * (h + x + .25) + w[1] * o * side], b)) x += .25; t = Math.min(t, x); } return t; };
+    const four = k => { const u = k.u, V = [-u[1], u[0]], n = v => [-v[0], -v[1]]; return [gap(k, u, V, k.a, k.b), gap(k, n(u), V, k.a, k.b), gap(k, V, u, k.b, k.a), gap(k, n(V), u, k.b, k.a)]; };
+    const cand = G.P.filter(p => p.d >= FLAT.front + 1), step = Math.max(1, Math.floor(cand.length / 260));
+    for (let i = 0; i < cand.length; i += step) {
+      const p = cand[i], s = S[p.own];
+      for (const u of [s.u, s.v]) {
+        const k = { c: [p[0], p[1]], u, a: size.L / 2, b: size.W / 2, in: 1 }, V = [-u[1], u[0]];
+        if (!within(k.c, b)) continue; const f = four(k), end = f[0] + f[1] + 2 * k.a < f[2] + f[3] + 2 * k.b, wide = Math.min(...f) >= FLAT.wide, x = end && !wide ? (f[0] - f[1]) / 2 : 0, y = end || wide ? 0 : (f[2] - f[3]) / 2; // onto the middle line, unless whole homes fit on both sides anyway
+        k.c = [k.c[0] + u[0] * x + V[0] * y, k.c[1] + u[1] * x + V[1] * y];
+        if (!within(k.c, b) || out.some(o => Math.abs(o.u[0] * u[0] + o.u[1] * u[1]) > .99 && Math.hypot(o.c[0] - k.c[0], o.c[1] - k.c[1]) < 1.2) || !fitsIn(b, k)) continue;
+        const g = four(k), low = Math.min(...g); if (low < FLAT.front) continue;
+        k.pay = Math.max(0, 6 - low) * .12 + (wide ? 0 : Math.abs(end ? g[0] - g[1] : g[2] - g[3]) * .06) + (end ? 0 : .02); out.push(k);
+      }
+    }
+    return out;
+  }
+  function wallSpots(b, F, size, m, street) {
+    const out = [], d2 = p => Math.hypot(p[0] - m[0], p[1] - m[1]);
+    F.S.map(s => ({ s, d: d2(s.p) })).sort((x, y) => x.d - y.d).slice(0, 70).forEach(({ s }) => {
+      if (out.length >= 16) return;
+      for (const [a, h] of [[size.L / 2, size.W / 2], [size.W / 2, size.L / 2]]) { // the long side along the wall first
+        const k = { c: [s.p[0] + s.v[0] * (h + .01), s.p[1] + s.v[1] * (h + .01)], u: s.u, a, b: h }; if (!fitsIn(b, k)) continue;
+        k.pay = d2(k.c) * .03 + (s.lit && street(s.p) ? .25 : 0) + (a < h ? .1 : 0) - (s.lit ? 0 : .3); out.push(k);
+      }
+    });
+    return out;
+  }
+  function placeCores(b, F, G, nc, size, n, street) {
+    const P = G.P.filter((_, i) => i % Math.max(1, Math.floor(G.P.length / 500)) === 0), C = insideSpots(b, F, G, size), free = (k, L) => L.every(o => apart(k, o)), K = [];
+    // each core in the middle of the part it serves: the least total distance (squared) from the floor to its core
+    const far = L => { let t = 0; for (const p of P) { let m = 1e9; for (const k of L) { const d = (k.c[0] - p[0]) ** 2 + (k.c[1] - p[1]) ** 2; if (d < m) m = d; } t += m; } return t / P.length; };
+    const pull = k => k.pay * 12; let fix = new Float64Array(P.length).fill(1e9);
+    const dist = C.map(k => Float64Array.from(P, p => (k.c[0] - p[0]) ** 2 + (k.c[1] - p[1]) ** 2));
+    const best1 = (rest, list) => { let v = 1e18, w = -1; for (const i of list) { if (!free(C[i], rest)) continue; let t = 0; const d = dist[i]; for (let q = 0; q < d.length; q++) t += d[q] < fix[q] ? d[q] : fix[q]; t = t / P.length + pull(C[i]); if (t < v) { v = t; w = i; } } return w; };
+    const all = C.map((_, i) => i), refix = L => { fix = new Float64Array(P.length).fill(1e9); L.forEach(k => { const d = dist[C.indexOf(k)]; for (let q = 0; q < d.length; q++) if (d[q] < fix[q]) fix[q] = d[q]; }); };
+    const settle = L => { for (let t = 0; t < 8 && L.length > 1; t++) { let moved = 0; for (let j = 0; j < L.length; j++) { const rest = L.filter((_, i) => i !== j); refix(rest); const i = best1(rest, all); if (i >= 0 && C[i] !== L[j]) { L[j] = C[i]; moved = 1; } } if (!moved) break; } return L; };
+    const fill = L => { while (L.length < nc) { refix(L); const i = best1(L, all); if (i < 0) break; L.push(C[i]); } return L; };
+    // a first core in the middle may leave no room for the next: also start from the ends of the floor
+    const starts = [fill([])]; if (starts[0].length < nc && C.length) for (const q of [[1, 0], [0, 1], [1, 1], [1, -1]]) for (const g of [1, -1]) { const e = C.reduce((x, k) => g * (k.c[0] * q[0] + k.c[1] * q[1]) > g * (x.c[0] * q[0] + x.c[1] * q[1]) ? k : x), L = [e]; while (L.length < nc) { let v = 1e18, w = null; C.forEach(k => { if (!free(k, L)) return; const d = Math.min(...L.map(o => Math.hypot(o.c[0] - k.c[0], o.c[1] - k.c[1]))) + k.pay * 5; if (d < v) { v = d; w = k; } }); if (!w) break; L.push(w); } starts.push(L); }
+    starts.map(settle).sort((x, y) => y.length - x.length || far(x) - far(y))[0].forEach(k => K.push(k));
+    if (K.length && n / K.length <= (size.big ? FLAT.mostLarge : FLAT.most)) nc = K.length; // one core less rather than a core on the wall
+    while (K.length < nc) { // no room left inside
+      let m = P[0], v = -1; if (K.length) P.forEach(p => { const d = Math.min(...K.map(k => (k.c[0] - p[0]) ** 2 + (k.c[1] - p[1]) ** 2)); if (d > v) { v = d; m = p; } }); else m = [P.reduce((s, p) => s + p[0], 0) / P.length, P.reduce((s, p) => s + p[1], 0) / P.length];
+      const o = wallSpots(b, F, size, m, street).filter(k => free(k, K)).sort((x, y) => x.pay - y.pay)[0]; if (!o) break; K.push({ ...o, m });
+    }
+    if (!K.length) return K;
+    // then small moves along the middle line, for an even division into homes that all reach a core
+    const cost = L => { const r = cutHomes(F, G, L, n, 0, [], 1); return (r ? r.cost : 1e6) + L.reduce((s, k) => s + k.pay, 0) + far(L) * .02; }; let best = cost(K);
+    for (let t = 0; t < (nc > 1 ? 2 : 1); t++) for (let j = 0; j < K.length; j++) {
+      const rest = K.filter((_, i) => i !== j), at = K[j], list = at.in ? C.filter(k => k !== at && Math.hypot(k.c[0] - at.c[0], k.c[1] - at.c[1]) < FLAT.reach).sort((x, y) => Math.hypot(x.c[0] - at.c[0], x.c[1] - at.c[1]) - Math.hypot(y.c[0] - at.c[0], y.c[1] - at.c[1])).filter((_, i, l) => i % Math.ceil(l.length / 16) === 0) : wallSpots(b, F, size, at.m, street).map(k => ({ ...k, m: at.m }));
+      for (const o of list) { if (!free(o, rest)) continue; const old = K[j]; K[j] = o; const v = cost(K); if (v < best - 1e-6) best = v; else K[j] = old; }
+    }
+    return K;
+  }
+
+  // the part of the plane nearer to point i than to any other point of the list
+  function cellOf(i, list, S) {
+    const s = S[i].p; let c = [[s[0] - 60, s[1] - 60], [s[0] + 60, s[1] - 60], [s[0] + 60, s[1] + 60], [s[0] - 60, s[1] + 60]];
+    const o = []; for (const j of list) if (j !== i) o.push([(S[j].p[0] - s[0]) ** 2 + (S[j].p[1] - s[1]) ** 2, j]); o.sort((x, y) => x[0] - y[0]);
+    let far = 1e9; for (const [d2, j] of o) {
+      if (d2 / 4 > far) break; const q = S[j].p, a = [q[0] - s[0], q[1] - s[1]], k = (q[0] ** 2 + q[1] ** 2 - s[0] ** 2 - s[1] ** 2) / 2, f = p => a[0] * p[0] + a[1] * p[1] - k, r = [];
+      for (let t = 0; t < c.length; t++) { const A = c[t], B = c[(t + 1) % c.length], x = f(A), y = f(B); if (x <= 0) r.push(A); if (x * y < 0) r.push([A[0] + (B[0] - A[0]) * x / (x - y), A[1] + (B[1] - A[1]) * x / (x - y)]); }
+      c = r; if (c.length < 3) return null; far = Math.max(...c.map(p => (p[0] - s[0]) ** 2 + (p[1] - s[1]) ** 2));
+    } return c;
+  }
+  const close = ps => offset(offset(ps, .04), -.04); // hairlines between cells
+  function drawHomes(b, F, K, r) {
+    const { S } = F, all = S.map((_, i) => i), open = all.filter(i => !r.blocked[i]), core = K.map(k => boxAt(k.c, k.u, k.a, k.b)), free = minus(b, core), out = []; let used = [];
+    const cells = l => close(union(l.map(i => cellOf(i, all, S)).filter(Boolean), []));
+    const back = inter(cells(all.filter(i => r.blocked[i])), free); // floor behind a core that stands on the facade: goes to the homes across
+    const homeOf = {}; r.homes.forEach((h, j) => h.forEach(i => { homeOf[i] = j; }));
+    const extra = r.homes.map(() => []); if (area(back) > .5) {
+      const groups = {}; all.forEach(i => { if (r.blocked[i]) (groups[S[i].edge] = groups[S[i].edge] || []).push(i); });
+      Object.values(groups).forEach(g => {
+        const mine = inter(cells(g), back), list = open.filter(i => facing(S[g[0]], S[i])), cand = list.length ? list : open;
+        r.homes.forEach((h, j) => { const l = h.filter(i => cand.includes(i)).map(i => cellOf(i, cand, S)).filter(Boolean); if (l.length) extra[j] = union(extra[j], inter(close(union(l, [])), mine)); });
+      });
+    }
+    r.homes.forEach((h, j) => {
+      let ps = minus(inter(close(union(cells(h), extra[j])), free), used); const q = parts(ps).sort((x, y) => area(y) - area(x)); ps = q[0] || []; used = union(used, ps);
+      out.push({ ps, facade: h.reduce((s, i) => s + (S[i].lit ? S[i].len : 0), 0), size: r.sizes[j] });
+    });
+    return { homes: out.filter(h => h.ps.length), core, free };
+  }
+  // two neighbours whose wall is slanted or stepped are divided again by one straight wall, square to the facade, when that is better
+  const wallLen = ps => ps.reduce((s, r) => s + r.reduce((t, p, i) => t + Math.hypot(p[0] - r[(i + 1) % r.length][0], p[1] - r[(i + 1) % r.length][1]), 0), 0);
+  const flatDirs = F => { const o = []; F.S.forEach(q => { const a = ((Math.atan2(q.u[1], q.u[0]) * 180 / Math.PI) % 90 + 90) % 90; if (!o.some(x => Math.min(Math.abs(x - a), 90 - Math.abs(x - a)) < 3)) o.push(a); }); return o; };
+  function straighten(F, core, homes) {
+    const dirs0 = flatDirs(F), rim = core.map(k => k.flatMap((p, i) => { const q = k[(i + 1) % 4], L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.round(L / .3), v = [(q[1] - p[1]) / L * .15, (p[0] - q[0]) / L * .15]; return Array.from({ length: n }, (_, t) => [p[0] + (q[0] - p[0]) * (t + .5) / n + v[0], p[1] + (q[1] - p[1]) * (t + .5) / n + v[1]]); })).flat();
+    const box = h => { const x = h.ps.flat().map(p => p[0]), y = h.ps.flat().map(p => p[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; };
+    const inner = F.S.map(q => ({ p: [q.p[0] + q.v[0] * .3, q.p[1] + q.v[1] * .3], q }));
+    const slant = ps => ps.reduce((s, r) => s + r.reduce((t, p, i) => { const q = r[(i + 1) % r.length], a = ((Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI) % 90 + 90) % 90; return t + (dirs0.some(x => Math.min(Math.abs(x - a), 90 - Math.abs(x - a)) < 8) ? 0 : Math.hypot(q[0] - p[0], q[1] - p[1])); }, 0), 0);
+    const mark = (ps, size, near, doors) => {
+      const corners = simple(ps[0]).length, f = near.reduce((t, x) => t + (x.q.lit && within(x.p, ps) ? x.q.len : 0), 0), sl = slant(ps), d = doors.reduce((t, p) => t + (within(p, ps) ? 1 : 0), 0) * .3 >= FLAT.door;
+      return { ps, f, sl, corners, d, v: 16 * (area(ps) / size - 1) ** 2 + .08 * wallLen(ps) + .08 * corners + .25 * sl + (f < FLAT.facade ? 4 + FLAT.facade - f : 0) + (core.length && !d ? .7 : 0) };
+    };
+    const inb = (p, x) => p[0] > x[0] - .5 && p[0] < x[2] + .5 && p[1] > x[1] - .5 && p[1] < x[3] + .5, first = h => h.m || (h.m = mark(h.ps, h.size, inner.filter(x => inb(x.p, h.box)), rim.filter(p => inb(p, h.box))));
+    homes.forEach(h => { h.box = box(h); h.m = null; });
+    for (let t = 0; t < 2; t++) for (let i = 0; i < homes.length; i++) for (let j = i + 1; j < homes.length; j++) {
+      const A = homes[i], B = homes[j]; if (A.box[0] > B.box[2] + .3 || B.box[0] > A.box[2] + .3 || A.box[1] > B.box[3] + .3 || B.box[1] > A.box[3] + .3 || t && !A.moved && !B.moved) continue;
+      first(A); first(B); if (A.m.sl + B.m.sl < .6 && A.m.corners + B.m.corners <= 12 && Math.abs(area(A.ps) / A.size - area(B.ps) / B.size) < .2) continue; // already straight and even
+      const touchA = inter(offset(A.ps, .1), B.ps); if (area(touchA) < .1) continue;
+      const both = close(union(A.ps, B.ps)); if (both.length !== 1) continue;
+      const near = inner.filter(x => within(x.p, both)), doors = rim.filter(p => within(p, both)), dirs = []; near.forEach(({ q }) => [q.u, q.v].forEach(d => { if (!dirs.some(e => Math.abs(e[0] * d[1] - e[1] * d[0]) < .05)) dirs.push(d); }));
+      const mid = touchA.flat().reduce((s, p, _, l) => [s[0] + p[0] / l.length, s[1] + p[1] / l.length], [0, 0]); let best = null, now = A.m.v + B.m.v - .1; const all = area(both), low = .6 * Math.min(A.size, B.size);
+      dirs.slice(0, 6).forEach(d => { for (let o = -5; o <= 5; o += .5) {
+        const c = [mid[0] - d[1] * (o + 60), mid[1] + d[0] * (o + 60)], X = inter(both, [boxAt(c, d, 60, 60)]), ax = area(X); if (X.length !== 1 || ax < low || all - ax < low) continue;
+        const pay = (p, q) => 16 * ((p / A.size - 1) ** 2 + (q / B.size - 1) ** 2); if (Math.min(pay(ax, all - ax), pay(all - ax, ax)) + .08 * 70 > now) continue;
+        const Y = minus(both, [boxAt(c, d, 60, 60)]); if (Y.length !== 1) continue;
+        for (const [P, Q] of [[X, Y], [Y, X]]) { const a = mark(P, A.size, near, doors), b = mark(Q, B.size, near, doors); if (a.v + b.v < now) { now = a.v + b.v; best = [a, b]; } }
+      } });
+      if (A.m.sl + B.m.sl > 1.5) { // ends of the crooked wall, then a corner of 90 degrees between them
+        const z = touchA.flat(); let e = [z[0], z[0]], far = 0; z.forEach(p => z.forEach(q => { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d > far) { far = d; e = [p, q]; } }));
+        dirs.slice(0, 6).forEach(d => { const v = [-d[1], d[0]]; for (let i = -3; i <= 3; i += 1.5) for (let j = -3; j <= 3; j += 1.5) {
+          const s = (e[1][0] - e[0][0]) * d[0] + (e[1][1] - e[0][1]) * d[1] + i, c = [e[0][0] + d[0] * s + v[0] * j, e[0][1] + d[1] * s + v[1] * j];
+          for (const [x, y] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+            const sq = [boxAt([c[0] + d[0] * 60 * x + v[0] * 60 * y, c[1] + d[1] * 60 * x + v[1] * 60 * y], d, 60, 60)], X = inter(both, sq), ax = area(X); if (X.length !== 1 || ax < low || all - ax < low) continue;
+            const pay = (p, q) => 16 * ((p / A.size - 1) ** 2 + (q / B.size - 1) ** 2); if (Math.min(pay(ax, all - ax), pay(all - ax, ax)) + .08 * 70 > now) continue; const Y = minus(both, sq); if (Y.length !== 1) continue;
+            for (const [P, Q] of [[X, Y], [Y, X]]) { const a = mark(P, A.size, near, doors), b = mark(Q, B.size, near, doors); if (a.v + b.v < now && [P, Q].every(z => area(minus(z, offset(offset(z, -1.6), 1.7))) < .04 * area(z))) { now = a.v + b.v; best = [a, b]; } }
+          }
+        } });
+      }
+      if (best) [A, B].forEach((h, k) => { h.ps = best[k].ps; h.facade = best[k].f; h.m = best[k]; h.box = box(h); h.moved = 1; });
+    }
+  }
+  function simple(ring) { // without points that hardly turn
+    const r = ring.filter((p, i) => Math.hypot(p[0] - ring[(i + 1) % ring.length][0], p[1] - ring[(i + 1) % ring.length][1]) > .15); return r.filter((p, i) => { const a = r[(i + r.length - 1) % r.length], b = r[(i + 1) % r.length]; return Math.abs((p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0])) > .2 * Math.hypot(p[0] - a[0], p[1] - a[1]) * Math.hypot(b[0] - p[0], b[1] - p[1]); });
+  }
+  // strips and tips under 1.6 m wide go to the home beside them
+  const trim = homes => homes.forEach(h => { const q = parts(inter(offset(offset(h.ps, -.8), .82), h.ps)).sort((x, y) => area(y) - area(x))[0]; if (q && area(q) > .85 * area(h.ps)) h.ps = q; });
+  const door = (ps, h) => area(inter(offset(ps, .3), h.ps)) > .3 * FLAT.door;
+  // a corridor only for a home that does not reach a core: the shortest straight strip along or across the core that gets there
+  function corridor(b, K, homes, common, h, halls, last) { // last = nothing else helped: any line, and a home that is cut gives the smaller side to its neighbour
+    let best = null; const w = FLAT.hall / 2;
+    K.forEach((k, ki) => {
+      const V = [-k.u[1], k.u[0]];
+      [[k.u, V, k.a, k.b], [V, [-k.u[0], -k.u[1]], k.b, k.a]].forEach(([u, v, a, c]) => [c + w, -c - w, 0, c - w, w - c].concat(last ? Array.from({ length: Math.floor(2 * c) }, (_, i) => i + .5 - c) : []).forEach(t => [1, -1].forEach(dir => {
+        const beside = Math.abs(t) > c, s0 = beside ? a - FLAT.hall : a, P = s => [k.c[0] + u[0] * dir * s + v[0] * t, k.c[1] + u[1] * dir * s + v[1] * t]; let ok = 0;
+        for (let e = .5; e <= 40; e += .5) {
+          const s = s0 + e, tip = P(s); if (best && e >= best.len) break; if (!within(P(s + .8), b) || K.some((o, i) => i !== ki && inBox(tip, o, w))) break;
+          if (![w, -w].some(y => h.ps.length && within([P(s + .45)[0] + v[0] * y * .7, P(s + .45)[1] + v[1] * y * .7], h.ps)) && !(e >= 1 && [w + .35, -w - .35].some(y => within([P(s - .5)[0] + v[0] * y, P(s - .5)[1] + v[1] * y], h.ps)))) continue;
+          const m = P((s0 + s) / 2), box = [boxAt(m, u, (s - s0) / 2, w)], strip0 = minus(box, common); if (area(minus(box, b)) > .05 || !door(union(common, box), h)) continue;
+          if (area(minus(box, offset(b, -2.5))) > .1) break; // never along a facade
+          const cut = homes.map(x => { if (area(inter(x.ps, box)) < .01) return null; const q = parts(minus(x.ps, box)).sort((y, z) => area(z) - area(y)); return { x, q, lost: parts(offset(q[0] || [], -.25)).map(area).sort((y, z) => z - y).slice(1).concat(q.slice(1).map(area)).reduce((y, z) => y + z, 0) }; }).filter(Boolean);
+          if (cut.some(y => !y.q.length || y.lost > (last ? 40 : 8) || area(y.q[0]) < 35)) { if (++ok > (last ? 20 : 3)) break; continue; }
+          best = { len: e, strip: strip0, cut }; break;
+        }
+      })));
+    });
+    if (!best) return false;
+    best.cut.forEach(({ x, q }) => { x.ps = q[0]; }); halls.push({ ps: best.strip, len: best.len }); return true;
+  }
+
+  // a home shut off by a neighbour that fills the width of the building: the two are divided again so that both reach the core
+  function share(b, F, G, homes, common, h) {
+    const inner = F.S.map(q => ({ p: [q.p[0] + q.v[0] * .3, q.p[1] + q.v[1] * .3], q })), light = ps => inner.reduce((s, x) => s + (x.q.lit && within(x.p, ps) ? x.q.len : 0), 0), near = offset(common, .3); let best = null;
+    homes.forEach(B => {
+      if (B === h || area(inter(offset(h.ps, .1), B.ps)) < .1) return; const both = close(union(h.ps, B.ps)); if (both.length !== 1 || !door(common, B)) return;
+      const all = area(both), sum = h.size + B.size, f0 = light(h.ps), f1 = light(B.ps), dirs = []; inner.filter(x => within(x.p, both)).forEach(({ q }) => [q.u, q.v].forEach(d => { if (!dirs.some(e => Math.abs(e[0] * d[1] - e[1] * d[0]) < .05)) dirs.push(d); }));
+      const rim = common.flatMap(q => q.flatMap((p, i) => { const e = q[(i + 1) % q.length], L = Math.hypot(e[0] - p[0], e[1] - p[1]), k = Math.floor(L / .3), v = [(e[1] - p[1]) / L * .15, (p[0] - e[0]) / L * .15]; return Array.from({ length: k }, (_, t) => [p[0] + (e[0] - p[0]) * (t + .5) / k + v[0], p[1] + (e[1] - p[1]) * (t + .5) / k + v[1]]); })).filter(p => within(p, both)), spots = G.P.filter(p => within(p, both));
+      const test = (c, d) => { // cheap checks on sample points first
+        const box = { c, u: d, a: 60, b: 60 }, m = spots.filter(p => inBox(p, box, 0)).length / spots.length; if (m < .28 || m > .72) return; const e = rim.filter(p => inBox(p, box, 0)).length; if (e < 2 || rim.length - e < 2) return; const cut = [boxAt(c, d, 60, 60)];
+        const X = inter(both, cut), ax = area(X); if (X.length !== 1 || ax < .33 * all || ax > .67 * all) return; if (area(inter(near, X)) < .3 * FLAT.door) return;
+        const Y = minus(both, cut); if (Y.length !== 1 || area(inter(near, Y)) < .3 * FLAT.door) return; const fx = light(X), fy = light(Y); if (Math.min(fx, fy) < Math.min(FLAT.facade, f0, f1)) return;
+        const thin = [X, Y].reduce((s, z) => s + area(minus(z, offset(offset(z, -1.3), 1.4))), 0), v = 16 * ((2 * ax / all - 1) ** 2) * 2 + .08 * (wallLen(X) + wallLen(Y)) + .08 * (simple(X[0]).length + simple(Y[0]).length) + .25 * thin;
+        if (!best || v < best.v) best = { v, B, X, Y, fx, fy, sum };
+      };
+      dirs.slice(0, 8).forEach(d => {
+        const n = [-d[1], d[0]], s = both[0].map(p => p[0] * n[0] + p[1] * n[1]), z = both[0].map(p => p[0] * d[0] + p[1] * d[1]), o0 = Math.min(...s), o1 = Math.max(...s), z0 = Math.min(...z), z1 = Math.max(...z), at = (a, c) => [d[0] * a + n[0] * c, d[1] * a + n[1] * c];
+        for (let o = o0 + 2; o < o1 - 2; o += .5) test(at((z0 + z1) / 2, o - 60), d);
+        for (let o = o0 + 2; o < o1 - 2; o += 1) for (let q = z0 + 2; q < z1 - 2; q += 1) for (const x of [60, -60]) for (const y of [60, -60]) test(at(q + x, o + y), d);
+      });
+    });
+    if (!best) return false; const { B, X, Y, fx, fy, sum } = best; h.ps = X; h.facade = fx; h.size = sum / 2; B.ps = Y; B.facade = fy; B.size = sum / 2; return true;
+  }
+
+  function typicalFloor(pl, a, A, smallShare) {
     const res = a.floors.filter(f => f.use === 'res' && f.level > 0), units = pl.units; if (!res.length || !units) return null;
     const per = units / res.reduce((s, f) => s + area(f.ps), 0), by = {};
     (res.some(f => !f.roof) ? res.filter(f => !f.roof) : res).forEach(f => { by[f.level] = (by[f.level] || 0) + area(f.ps); });
     const top = Math.max(0, ...Object.values(by)), level = +Object.keys(by).find(l => l >= Math.min(3, Math.max(...Object.keys(by))) && by[l] > .97 * top) || +Object.keys(by).find(l => by[l] === top); if (!level) return null;
-    const here = a.floors.filter(f => f.level === level), blds = here.flatMap(f => parts(f.ps).map(b => ({ b, use: f.use, type: f.type }))), out = { level, homes: [], cores: [], other: [], per: [] };
-    let serial = 0;
-    blds.forEach(({ b, use, type }) => {
-      if (use !== 'res') return out.other.push({ ps: b, use }); if (area(b) < 35) return out.cores.push(b);
-      const nc = coresOf(type, area(b)), common = nc * (type === 'fabric' ? A.coreFabric : A.coreTower), d = homeDepth(b, common), core = offset(b, -d), band = minus(b, core), neigh = blds.filter(o => o.b !== b).map(o => o.b);
-      const n = Math.max(1, Math.round(area(b) * per)), loops = b.map(ring => walk(ring, d, neigh)), tot = loops.reduce((s, l) => s + l.sum, 0); let used = [], got = 0; const before = out.homes.length;
-      loops.forEach((l, li) => {
-        let k = li === loops.length - 1 ? n - got : Math.round(n * l.sum / tot); got += k; if (k < 1) return;
-        let ends = null; for (; k > 0 && !ends; k--) ends = share(l, k, serial); serial += ends.length - 1;
-        for (let i = 0; i + 1 < ends.length; i++) {
-          const seg = l.st.slice(ends[i], ends[i + 1]); if (!seg.length) continue;
-          const last = seg[seg.length - 1], poly = [...seg.map(q => q.p), last.p2, last.q2, ...seg.map(q => q.q).reverse()], ccw = ringArea(poly) < 0 ? poly.slice().reverse() : poly;
-          const ps = minus(inter([ccw], band), used), ar = area(ps); if (ar < 5) continue; used = union(used, ps);
-          out.homes.push({ ps, area: ar, small: ar <= 88, facade: seg.reduce((s, q) => s + (q.lit ? q.len : 0), 0) });
-        }
-      });
-      const mine = out.homes.slice(before), touch = (q, list) => list.map(h => ({ h, t: area(inter(offset(q, .3), h.ps)) })).sort((x, y) => y.t - x.t)[0];
-      parts(minus(band, used)).forEach(q => { const ar = area(q); if (ar < 1 || ar > 25) return; const c = touch(q, mine); if (c && c.t > .3) { c.h.ps = union(c.h.ps, q); c.h.area = area(c.h.ps); used = union(used, q); } });
-      for (let x; mine.length > 1 && (x = mine.find(h => h.area < 35));) { // too small to be a home: joins its neighbour
-        mine.splice(mine.indexOf(x), 1); const c = touch(x.ps, mine).h; c.ps = union(c.ps, x.ps); c.area = area(c.ps); c.facade += x.facade;
+    const here = a.floors.filter(f => f.level === level), blds = here.flatMap(f => parts(f.ps).map(b => ({ b, use: f.use, type: f.type }))), out = { level, homes: [], cores: [], halls: [], other: [], per: [] };
+    const fronts = pl.sides.filter(s => s.street), street = p => fronts.some(s => s.pts.some((q, i) => i && ptSeg(p, s.pts[i - 1], q) < 3));
+    blds.forEach(({ b: b0, use, type }) => {
+      let b = b0; if (use === 'res') { // a slit under 2 m between two volumes is no court: nobody gets light from it
+        const slit = parts(minus(offset(offset(b0, 1), -1), b0)).filter(q => area(q) > 1 && area(offset(q, -.25)) > 0);
+        if (slit.length && slit.reduce((s, q) => s + area(q), 0) < 4) { const u = parts(union(b0, slit.reduce((s, q) => union(s, offset(q, .05)), []))); if (u.length === 1) b = u[0]; }
       }
-      mine.forEach(h => { h.small = h.area <= 88; }); out.homes.splice(before, 1e9, ...mine);
-      const all = clean(union(core, minus(band, used)), .3, 1); // corners no home can use join the corridor
-      if (all.length) out.cores.push(all); out.per.push({ type, want: n, n: out.homes.length - before, area: area(b), core: area(b) - area(used), common, cores: nc });
+      if (use !== 'res') return out.other.push({ ps: b, use }); if (area(b) < 35) return out.cores.push(b);
+      const neigh = blds.filter(o => o.b !== b0).map(o => o.b), n = Math.max(1, Math.round(area(b0) * per)), high = Math.max(...a.floors.filter(f => f.level >= level && area(inter(f.ps, b)) > 5).map(f => f.level)) + 1;
+      const size = coreSize(high, A), nc = coresOf(n, longSide(b[0]), size.big), one = size.L * size.W, F = facadeOf(b, neigh), G = gridOf(b, F.S);
+      const K0 = one * nc <= FLAT.share * area(b) ? placeCores(b, F, G, nc, size, n, street) : [];
+      const build = (K, last) => { let m = n, r = null;
+      const small = () => m > 2 ? Math.ceil(m * smallShare) : 0;
+      for (; m > 0 && !r; m--) { // a core near the middle leaves the ring of homes whole: try where the first party wall stands
+        let st = [], q = cutHomes(F, G, K, m, 0, st, 1);
+        F.rings.forEach(([x, z], i) => { const span = Math.min(z - x, Math.ceil((z - x) / Math.max(1, m) * 1.6)), step = Math.max(1, Math.round(span / 24)); for (let s = step; s < span; s += step) { const t = st.slice(); t[i] = s; const v = cutHomes(F, G, K, m, 0, t, 1); if (v && (!q || v.cost < q.cost - 1e-6)) { q = v; st = t; } } });
+        r = cutHomes(F, G, K, m, small(), st);
+      }
+      if (!r) return null;
+      const D = drawHomes(b, F, K, r), mine = D.homes, touch = (q, list) => list.map(h => ({ h, t: area(inter(offset(q, .3), h.ps)) })).sort((x, y) => y.t - x.t);
+      const halls = [], taken = () => union(D.core, halls.flatMap(h => h.ps));
+      const fill = () => { // each home keeps its largest piece; what is left over joins the home it has most wall with
+        mine.forEach(h => { const q = parts(h.ps); if (q.length > 1) h.ps = q.sort((x, y) => area(y) - area(x))[0]; });
+        for (let t = 0; t < 3; t++) { const rest = parts(minus(minus(b, taken()), mine.reduce((s, h) => union(s, h.ps), []))).filter(q => area(q) > .5); if (!rest.length) break; rest.forEach(q => { touch(q, mine).some(c => { if (c.t < .15) return true; const u = close(union(c.h.ps, q)); if (parts(u).length !== 1) return false; c.h.ps = u; return true; }); }); }
+      };
+      fill(); trim(mine); fill(); straighten(F, D.core, mine); fill();
+      for (let i = mine.length; i--;) { const h = mine[i]; if (area(h.ps) < 35 && mine.length > 1) { mine.splice(i, 1); const c = touch(h.ps, mine)[0].h; c.ps = close(union(c.ps, h.ps)); c.facade += h.facade; } } // too small to be a home: joins its neighbour
+      if (K.length) for (let t = 0; t < 4; t++) { let made = 0; mine.forEach(h => { const c = taken(); if (!door(c, h) && corridor(b, K, mine, c, h, halls)) made++; }); fill(); if (!made) break; if (t < 2) { trim(mine); fill(); } }
+      if (K.length) for (let t = 0; t < 3; t++) { let made = 0; mine.forEach(h => { const c = taken(); if (!door(c, h) && (share(b, F, G, mine, c, h) || corridor(b, K, mine, c, h, halls) || last && corridor(b, K, mine, c, h, halls, 1))) made++; }); if (!made) break; fill(); }
+      const common = taken(), away = K.length ? mine.filter(h => !door(common, h)) : [], light = h => F.S.reduce((s, q) => s + (q.lit && within([q.p[0] + q.v[0] * .3, q.p[1] + q.v[1] * .3], h.ps) ? q.len : 0), 0);
+      return { K, D, mine, halls, common, touch, away, bad: 20 * away.length + 3 * mine.filter(h => light(h) < FLAT.facade - .05).length + 2 * halls.filter(x => x.len > FLAT.longHall).length + Math.max(...mine.map(h => area(h.ps))) / Math.min(...mine.map(h => area(h.ps))) + 10 * Math.abs(n - mine.length) };
+      };
+      let B = build(K0); if (!B) return out.per.push({ type, want: n, n: 0, area: area(b0), core: area(b), size: one, cores: 0, floors: high, far: 0, deep: 0, fit: false });
+      if (B.away.length) { // some home still has no way to a core: first a longer corridor, then a core moves to a wall beside it (there is no room inside near it: a strip about 12 m deep)
+        { const v = build(K0, 1); if (v && v.bad < B.bad) B = v; }
+        const mid = h => h.ps[0].reduce((s, p, _, l) => [s[0] + p[0] / l.length, s[1] + p[1] / l.length], [0, 0]), to = (k, p) => Math.hypot(k.c[0] - p[0], k.c[1] - p[1]);
+        for (let t = 0; t < 2 && B.away.length; t++) {
+          const p = mid(B.away[0]), from = B, near = from.K.map((_, i) => i).sort((x, y) => to(from.K[x], p) - to(from.K[y], p)).slice(0, 2);
+          const list = near.flatMap(i => { const rest = from.K.filter((_, j) => j !== i); return wallSpots(b, F, size, p, street).filter(k => rest.every(o => apart(k, o))).slice(0, 12).map(k => { const L = from.K.slice(); L[i] = { ...k, m: p }; const q = cutHomes(F, G, L, n, 0, [], 1); return { L, v: q ? q.cost : 1e6 }; }); });
+          list.sort((x, y) => x.v - y.v).slice(0, 5).forEach(({ L }) => { if (B !== from && !B.away.length) return; const v = build(L, 1); if (v && v.bad < B.bad) B = v; });
+          if (B === from) break;
+        }
+      }
+      const { K, D, mine, halls, common, touch } = B, far = B.away.length; let used = common;
+      mine.forEach(h => {
+        h.ps = parts(offset(offset(minus(inter(h.ps, b), used), -.03), .03)).sort((x, y) => area(y) - area(x))[0] || []; used = union(used, h.ps); h.area = area(h.ps);
+        h.facade = F.S.reduce((t, q) => t + (q.lit && h.ps.length && within([q.p[0] + q.v[0] * .3, q.p[1] + q.v[1] * .3], h.ps) ? q.len : 0), 0); h.small = h.area <= 88; delete h.m; delete h.box; delete h.moved; delete h.size;
+      });
+      for (let t = 0; t < 2; t++) parts(minus(b, used)).forEach(q => { // floor left over joins the home it has most wall with
+        if (area(q) < .5) return; for (const c of touch(q, mine)) { if (c.t < .1) break; const u = parts(close(union(c.h.ps, offset(q, .05)))); if (u.length !== 1) continue; const v = parts(minus(inter(u[0], b), minus(used, c.h.ps))).sort((x, y) => area(y) - area(x))[0]; if (!v || area(v) < c.h.area + .5 * area(q)) continue; c.h.ps = v; c.h.area = area(v); c.h.small = c.h.area <= 88; used = union(used, v); return; }
+      });
+      parts(minus(b, used)).forEach(q => { if (area(q) > .5) halls.push({ ps: q, len: 0 }); }); // a nook no home can use
+      if (b !== b0) { mine.forEach(h => { h.ps = parts(inter(h.ps, b0)).sort((x, y) => area(y) - area(x))[0]; h.area = area(h.ps); h.small = h.area <= 88; }); halls.forEach(h => { h.ps = inter(h.ps, b0); }); } // the closed slit itself is not floor
+      out.homes.push(...mine); D.core.forEach(k => out.cores.push([k])); halls.forEach(h => { if (h.ps.length) out.halls.push({ ps: h.ps, len: h.len, long: h.len > FLAT.longHall }); });
+      out.per.push({ type, want: n, n: mine.length, area: area(b0), core: area(b0) - mine.reduce((s, h) => s + h.area, 0), size: one, cores: K.length, floors: high, far, deep: G.P.filter(p => p.d > FLAT.deep).length / G.P.length, fit: K.length > 0 });
     });
     const H = out.homes; if (!H.length) return null;
-    out.avg = H.reduce((s, h) => s + h.area, 0) / H.length; out.dark = H.filter(h => h.facade < 6).length; out.smallShare = H.filter(h => h.small).length / H.length;
+    out.avg = H.reduce((s, h) => s + h.area, 0) / H.length; out.dark = H.filter(h => h.facade < FLAT.facade - .05).length; out.smallShare = H.filter(h => h.small).length / H.length;
+    out.deep = out.per.reduce((s, p) => s + p.deep * p.area, 0) / out.per.reduce((s, p) => s + p.area, 0);
     out.coreShare = out.per.reduce((s, p) => s + p.core, 0) / out.per.reduce((s, p) => s + p.area, 0);
     return out;
-  }
-  // k homes along one facade: party walls only where allowed, sizes as close as possible to the mix, every home with light if it can be done
-  function share(l, k, serial) {
-    if (k === 1) return [0, l.st.length];
-    const w = []; for (let i = 0; i < k; i++) w.push((serial + i) % 5 === 0 ? 68 : 85.5); // table 5 notes 2-3: 82 m2 on average, at least 20% small
-    const W = w.reduce((x, y) => x + y, 0), N = l.st.length, lit = [0]; l.st.forEach((q, i) => lit.push(lit[i] + (q.lit ? q.len : 0)));
-    const cum = i => i === N ? l.sum : l.st[i].cum, at = [0]; let last = 0; l.st.forEach((q, i) => { if (i && q.ok && i - last >= 2) { at.push(i); last = i; } }); at.push(N);
-    let cost = at.map((_, i) => i ? 1e12 : 0); const from = [];
-    for (let h = 0; h < k; h++) {
-      const T = w[h] / W * l.sum, next = at.map(() => 1e12), f = at.map(() => -1);
-      for (let b = 1; b < at.length; b++) for (let a = b - 1; a >= 0; a--) {
-        const s = cum(at[b]) - cum(at[a]); if (s > 2 * T) break; if (s < .5 * T || cost[a] >= 1e12) continue;
-        const c = cost[a] + (s / T - 1) ** 2 + (lit[at[b]] - lit[at[a]] < 6 ? 2 : 0); if (c < next[b]) { next[b] = c; f[b] = a; }
-      }
-      cost = next; from.push(f);
-    }
-    if (cost[at.length - 1] >= 1e12) return null;
-    const out = [N]; let b = at.length - 1; for (let h = k - 1; h >= 0; h--) { b = from[h][b]; out.unshift(at[b]); } return out;
-  }
-  function simple(ring) { // drop wall jogs under 2 m
-    let r = ring.slice(); for (let go = true; go && r.length > 4;) { go = false; for (let i = 0; i < r.length; i++) {
-      const n = r.length, a = r[i], b = r[(i + 1) % n], z = r[(i + n - 1) % n], c = r[(i + 2) % n]; if (Math.hypot(a[0] - b[0], a[1] - b[1]) >= 2) continue;
-      const u = [a[0] - z[0], a[1] - z[1]], v = [c[0] - b[0], c[1] - b[1]], k = u[0] * v[1] - u[1] * v[0], t = k ? ((b[0] - z[0]) * v[1] - (b[1] - z[1]) * v[0]) / k : 0, x = [z[0] + u[0] * t, z[1] + u[1] * t], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      const p = k && Math.hypot(x[0] - m[0], x[1] - m[1]) < 3 ? x : m; r[i] = p; r.splice((i + 1) % n, 1); go = true; break;
-    } } return r;
-  }
-  function walk(ring0, d, neigh) { // half-metre steps along a facade, each with the point d metres inside; "ok" = a party wall may start here
-    const ring = simple(ring0), R = ring.filter((p, i) => Math.hypot(p[0] - ring[(i + 1) % ring.length][0], p[1] - ring[(i + 1) % ring.length][1]) > .05), n = R.length, E = R.map((p, i) => { const q = R[(i + 1) % n], L = Math.hypot(q[0] - p[0], q[1] - p[1]), u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L]; return { p, L, u, v: [-u[1], u[0]] }; });
-    const Q = R.map((p, i) => { const a = E[(i + n - 1) % n].v, b = E[i].v, k = Math.max(.35, 1 + a[0] * b[0] + a[1] * b[1]); return [p[0] + d * (a[0] + b[0]) / k, p[1] + d * (a[1] + b[1]) / k]; });
-    const first = E.reduce((m, e, i) => e.L > E[m].L ? i : m, 0), st = [];
-    for (let j = 0; j <= n; j++) {
-      const i = (first + j) % n, e = E[i], q0 = Q[i], q1 = Q[(i + 1) % n], c0 = Math.max(0, (q0[0] - e.p[0]) * e.u[0] + (q0[1] - e.p[1]) * e.u[1]), c1 = Math.min(e.L, (q1[0] - e.p[0]) * e.u[0] + (q1[1] - e.p[1]) * e.u[1]);
-      const from = j === 0 ? e.L / 2 : 0, to = j === n ? e.L / 2 : e.L, k = Math.max(1, Math.round((to - from) / .5)), len = (to - from) / k; // start in the middle of the longest wall
-      const P = t => [e.p[0] + e.u[0] * t, e.p[1] + e.u[1] * t], I = t => t <= c0 ? q0 : t >= c1 ? q1 : [P(t)[0] + e.v[0] * d, P(t)[1] + e.v[1] * d];
-      for (let x = 0; x < k; x++) {
-        const t = from + x * len, m = P(t + len / 2), o = [m[0] - e.v[0] * .4, m[1] - e.v[1] * .4], quad = [P(t), P(t + len), I(t + len), I(t)];
-        st.push({ p: P(t), q: I(t), p2: P(t + len), q2: I(t + len), len, a: Math.max(0, ringArea(quad)), ok: t >= c0 - .01 && t <= c1 + .01, lit: !neigh.some(b => inside(o, b[0]) && !b.slice(1).some(h => inside(o, h))) });
-      }
-    }
-    let c = 0; st.forEach(q => { q.cum = c; c += q.a; }); return { st, sum: c };
   }
 
   // basements: up to the plot line, except the metro strip (table 5 note 14). RULES.green = width of a street strip that MUST stay free
@@ -754,7 +1019,9 @@
     const A = { ...DEFAULTS, ...assumptions }, main = Object.entries(plot.uses).sort((a, b) => b[1] - a[1])[0][0], uses = { ...plot.uses }, pl = { ...plot, main, uses };
     if (A.mamak && plot.units) uses.res = (uses.res || 0) + RULES.mamak * plot.units; // table 5 note 9: extra rights for floor shelters
     const done = (towers, list) => { // layouts that cannot be built sensibly are named, not shown
-      const ok = list.filter(a => !a.impossible).map(a => addBalconies(pl, a)); ok.forEach(a => { a.plan = typicalFloor(pl, a, A); });
+      const ok = list.filter(a => !a.impossible).map(a => addBalconies(pl, a)); const small = RULES.small; ok.forEach(a => { // drawn only when somebody looks at it (lazy): it takes longer than the rest
+        let v, made = false; Object.defineProperty(a, 'plan', { enumerable: true, configurable: true, get() { if (!made) { v = typicalFloor(pl, a, A, small); made = true; } return v; }, set(x) { v = x; made = true; } });
+      });
       return { towers, list: ok, skipped: list.filter(a => a.impossible).map(a => ({ title: a.title, why: a.impossible })), base: basement(pl, A), uses };
     };
     const opts = fabricOptions(pl, A), cap = Math.min(pl.floors, RULES.fabricMax), R = sum(pl.uses);
